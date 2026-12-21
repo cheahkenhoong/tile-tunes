@@ -1,16 +1,16 @@
 {
 const $ = id => document.getElementById(id), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const LEVELS = [
-  {name:'Easy', speed:.85, tiles:0}, {name:'Normal', speed:1, tiles:1},
-  {name:'Hard', speed:1.2, tiles:1}, {name:'Extreme', speed:1.4, tiles:1}];
+  {name:'Easy', speed:1, tiles:1}, {name:'Normal', speed:1.2, tiles:1},
+  {name:'Hard', speed:1.4, tiles:1}, {name:'Extreme', speed:1.6, tiles:1}];
 const TILE_WORDS = ['Fewest','Few','Some','Many'], LIVES = 3, LAPS = 4, LAP_UP = 1.08, FEVER = 7;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* ---------- saved settings and records ---------- */
 const store = {get(k, d) { try { return JSON.parse(localStorage.getItem('tiletunes-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('tiletunes-' + k, JSON.stringify(v)); } catch {} }};
-const set = Object.assign({speed:1, tiles:1, safe:false, auto:false, offset:0}, store.get('settings', {}));
-if (set.v !== 2) { const i = [.85, 1, 1.12, 1.25].indexOf(set.speed); Object.assign(set, {v: 2, tiles: 1}, LEVELS[i] && {speed: LEVELS[i].speed, tiles: LEVELS[i].tiles}); }   // settings from before levels changed
-let best = store.get('best2', {});
+const set = Object.assign({speed:1.2, tiles:1, safe:false, auto:false, offset:0}, store.get('settings', {}));
+if (set.v !== 3) { const i = store.get('settings') ? (set.v === 2 ? [.85, 1, 1.2, 1.4] : [.85, 1, 1.12, 1.25]).indexOf(set.speed) : 1; Object.assign(set, {v: 3, tiles: 1}, LEVELS[i] && {speed: LEVELS[i].speed}); }   // settings from before levels changed
+let best = store.get('best3', {});
 const levelOf = () => LEVELS.findIndex(l => l.speed === set.speed && l.tiles === set.tiles);
 const levelName = () => LEVELS[levelOf()]?.name ?? 'Custom';
 const bestKey = id => id + ':' + (levelOf() < 0 ? `c${set.speed}-${set.tiles}` : levelOf());
@@ -310,7 +310,7 @@ function finish(won) {
   const record = !r.bot && !set.safe && score > (old?.score || 0);
   if (record) best[key] = {score, stars: Math.max(r.stars, old?.stars || 0), crowns: Math.max(r.crowns, old?.crowns || 0)};
   else if (!r.bot && !set.safe && old) best[key] = {...old, stars: Math.max(r.stars, old.stars), crowns: Math.max(r.crowns, old.crowns)};
-  store.set('best2', best);
+  store.set('best3', best);
   $('dTitle').textContent = won ? 'All rounds cleared' : r.stars === 3 ? 'Song finished' : r.stars ? 'So close' : 'Out of hearts';
   $('dMarks').innerHTML = marks(r.stars, r.crowns); $('dScore').textContent = score.toLocaleString();
   $('dBest').textContent = r.bot ? 'That was the demo. Your turn.' : set.safe ? 'Practice mode: scores are not saved' : record ? 'New best score' : `Best ${(old?.score || 0).toLocaleString()}`;

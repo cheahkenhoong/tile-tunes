@@ -73,9 +73,9 @@ const Chart = (() => {
     if (last && sec.d && song.kit !== 'none') for (let o=12;o<16;o++) ev.push({s: at+o, i:'s', m:0, d:1, v:.35+.12*(o-12)});
   }
 
-  /* density 0..3 → smallest gap between tiles, in seconds at the song's own tempo. Levels differ mainly in speed; only Easy is thinner:
+  /* density 0..3 → smallest gap between tiles, in seconds at the song's own tempo. All levels share one density and differ in speed:
      difficulty comes from speed, which quickens both the music and the fall. */
-  const GAP = [1, .66, .4, .2], EXTRA = .3, CLOSE = [.5, .34];
+  const GAP = [1, .66, .4, .2], EXTRA = .7, CLOSE = [.5, .28];
   /* seconds a tile takes to reach the line, and tile height as a share of the screen (LINE = where the line sits) */
   const LINE = .8, look = speed => 1.45 / speed ** 1.3;
   const height = speed => Math.min(.4, .229 + Math.max(0, 1 - speed) * .75);

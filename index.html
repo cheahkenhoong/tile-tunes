@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Tile Tunes</title>
-<meta name="claude:search" content="Tile Tunes is a four-lane rhythm game like Magic Tiles and Piano Tiles. Black tiles fall in time with the music; the player taps them and holds the long blue ones, and tapping outside a tile ends the game. Gold, rainbow and heart tiles give bonuses. It has thirteen songs, seven original pop, disco, phonk and piano tracks plus six public-domain classics, four difficulty levels, and sliders for speed and number of tiles. Bright yellow menu, colourful playing field.">
+<meta name="claude:search" content="Tile Tunes is a four-lane rhythm game like Magic Tiles and Piano Tiles. Black tiles fall in time with the music; the player taps them and holds the long blue ones, and tapping outside a tile ends the game. Gold, rainbow and heart tiles give bonuses. It has thirteen songs, seven original pop, disco, phonk and piano tracks plus six public-domain classics, a shared leaderboard, four difficulty levels, and sliders for speed and number of tiles. Bright yellow menu, colourful playing field.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Rubik:wght@400;500;700&display=swap">
@@ -50,7 +50,7 @@ footer{margin-top:32px;font-size:14px;max-width:70ch}
 #safe{position:absolute;height:env(safe-area-inset-top,0px);width:0}
 #pauseBtn{position:absolute;top:calc(env(safe-area-inset-top,0px) + 4px);left:4px;width:46px;height:46px;border:0;background:none;padding:12px}
 #pauseBtn svg{width:100%;height:100%;fill:#fff;filter:drop-shadow(0 1px 2px #0008)}
-.over{position:absolute;inset:0;background:#0b0b13b8;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;overflow:auto}
+.over{position:absolute;inset:0;background:#0b0b13b8;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:14px;padding:max(24px,env(safe-area-inset-top)) 24px max(24px,env(safe-area-inset-bottom));text-align:center;overflow:auto}
 .over h2{margin:0;font-size:36px}.over .levels{width:100%;max-width:380px}
 #start{width:25%;min-width:104px;aspect-ratio:3/4;background:#0b0b13;color:#fff;border:3px solid #fff;border-radius:6px;font:24px var(--display)}
 #start:disabled{font-size:17px;border-color:#fff6}
@@ -59,12 +59,18 @@ footer{margin-top:32px;font-size:14px;max-width:70ch}
 #dScore{font:64px/1 var(--display);color:var(--sun)}#done .marks i{width:34px;height:34px}#done .marks svg{fill:#5b5668}#done .marks .on svg{fill:var(--sun)}
 dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 20px;margin:0;width:100%;max-width:360px}dt{font-size:14px}dd{margin:0;font:24px var(--display)}
 .keys{font-size:14px}@media(hover:none){.keys{display:none}}
+.left{justify-content:flex-start}.link{background:none;border:0;min-height:44px;font-size:15px;font-weight:500;text-decoration:underline;text-underline-offset:3px}
+form{display:flex;gap:8px;width:100%;max-width:360px}#playerName{flex:1;border:0;border-radius:12px;background:#fff;color:var(--ink);padding:0 14px;min-height:48px;user-select:text;-webkit-user-select:text}
+.board{display:block;list-style:none;margin:0;padding:0;width:100%;max-width:420px;text-align:left}.board li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:8px;align-items:center;min-height:0;padding:7px 10px;border-radius:10px;background:none;overflow:visible}
+.board span{overflow-wrap:anywhere}.board b,.board strong{font:19px var(--display)}.board .marks{display:flex;margin-top:2px}.board .marks i{width:14px!important;height:14px!important}.board .me{background:var(--sun);color:var(--ink)}.board .me .marks svg{fill:#0003!important}.board .me .marks .on svg{fill:var(--pink)!important}
+dialog{border:0;border-radius:20px;padding:20px;width:min(100% - 24px,460px);max-height:88dvh;background:#fff;color:var(--ink)}dialog::backdrop{background:#0b0b13b0}dialog .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}dialog h2{margin:0}
+dialog select{width:100%;min-height:48px;border:2px solid var(--ink);border-radius:12px;background:#fff;color:var(--ink);font:18px var(--display);padding:0 12px;margin-bottom:10px}dialog .levels{background:#f1eef6}dialog #bNote{margin:12px 2px 6px}
 @media(max-width:600px){header{grid-template-columns:minmax(0,1fr) 42%;min-height:360px}header>div{padding-right:16px}header p{font-size:16px}h1{font-size:46px}li{grid-template-columns:78px minmax(0,1fr) auto;gap:11px}li>svg{width:78px}.play{padding:0 14px}}
 </style>
 </head>
 <body>
 <header>
-  <div><h1>Tile Tunes</h1><p>Tap the black tiles on the beat. Hold the long blue ones. Tap anywhere else and you lose.</p><button type="button" class="big" id="quick">Play now</button></div>
+  <div><h1>Tile Tunes</h1><p>Tap the black tiles on the beat. Hold the long blue ones. Tap anywhere else and you lose.</p><button type="button" class="big" id="quick">Play now</button><div class="row left"><button type="button" class="plain" id="scores">Leaderboard</button><button type="button" class="plain" id="invite">Invite a friend</button></div></div>
   <figure aria-hidden="true"><canvas id="show"></canvas></figure>
 </header>
 <main>
@@ -98,10 +104,19 @@ dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 20px;marg
     <canvas id="stage"></canvas><div id="safe"></div>
     <div class="over" id="ready"><h2 id="rTitle"></h2><p id="rInfo"></p><div class="levels" id="rLevels" role="group" aria-label="Difficulty"></div><button type="button" id="start">Start</button><p class="keys">Keyboard: D F J K to tap, Space to pause</p><button type="button" class="plain quit">Back to songs</button></div>
     <div class="over" id="pause" hidden><h2>Paused</h2><button type="button" class="big" id="resume">Keep playing</button><div class="row"><button type="button" class="plain" id="restart">Restart</button><button type="button" class="plain quit">Back to songs</button></div></div>
-    <div class="over" id="done" hidden><h2 id="dTitle"></h2><div id="dMarks"></div><div id="dScore"></div><p id="dBest"></p><dl id="dStats"></dl><div class="row"><button type="button" class="big" id="again">Play again</button><button type="button" class="plain quit">Back to songs</button></div></div>
+    <div class="over" id="done" hidden><h2 id="dTitle"></h2><div id="dMarks"></div><div id="dScore"></div><p id="dBest"></p><dl id="dStats"></dl>
+      <p id="dRank" role="status"></p><form id="nameForm" hidden><input id="playerName" maxlength="16" placeholder="Nickname" aria-label="Nickname" autocomplete="nickname" enterkeyhint="done"><button class="plain">Save score</button></form><ol class="board" id="dBoard"></ol><button type="button" class="link" id="retry" hidden>Try again</button><button type="button" class="link" id="rename" hidden>Change name</button>
+      <div class="row"><button type="button" class="big" id="again">Play again</button><button type="button" class="plain quit">Back to songs</button></div></div>
     <button type="button" id="pauseBtn" aria-label="Pause"><svg viewBox="0 0 20 20"><path d="M3 2h5v16H3zM12 2h5v16h-5z"/></svg></button>
   </div>
 </div>
+<dialog id="board" aria-labelledby="bTitle">
+  <div class="top"><h2 id="bTitle">Leaderboard</h2><button type="button" class="link" id="bClose">Close</button></div>
+  <select id="bSong" aria-label="Song"></select>
+  <div class="levels" id="bLevels" role="group" aria-label="Difficulty"></div>
+  <p id="bNote" role="status"></p><ol class="board" id="bList"></ol>
+  <button type="button" class="link" id="forget" hidden>Remove all my scores</button>
+</dialog>
 <script src="songs.js"></script>
 <script src="chart.js"></script>
 <script src="synth.js"></script>

@@ -9,3 +9,7 @@ A four-lane rhythm game for phones and computers. Tap the black tiles on the bea
 New songs were composed for this game. Classics are public-domain compositions in new arrangements.
 
 Deployed on Vercel from the `main` branch: https://tile-tunes.vercel.app
+
+## Leaderboard
+
+`api/scores.js` runs on Vercel and keeps each player's best score per song and level in an Upstash Redis store (`tile-tunes-scores`, connected in the Vercel project's Storage tab). A static server alone shows the game without the leaderboard.

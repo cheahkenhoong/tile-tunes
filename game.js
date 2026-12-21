@@ -279,8 +279,56 @@ function finish(won) {
   $('dMarks').innerHTML = marks(r.stars, r.crowns); $('dScore').textContent = score.toLocaleString();
   $('dBest').textContent = r.bot ? 'That was the demo. Your turn.' : set.safe ? 'Practice mode: scores are not saved' : record ? 'New best score' : `Best ${(old?.score || 0).toLocaleString()}`;
   $('dStats').innerHTML = [['Perfect', c.Perfect], ['Great', c.Great], ['Good', c.Good], ['Missed', c.Miss], ['Best streak', r.maxCombo], ['Tiles hit', total ? Math.round((total - c.Miss)/total*100) + '%' : '–']].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+  offerScore(!r.bot && !set.safe && levelOf() >= 0 && score > 0 ? {song: song.id, level: levelOf(), score, stars: r.stars, crowns: r.crowns} : null, r.bot);
   bot = false; setTimeout(() => { if (run === r) { panel('done'); $('again').focus({preventScroll: true}); } }, won ? 600 : 700);
 }
+
+/* ---------- shared leaderboard ---------- */
+const player = store.get('player', null) || (() => { const id = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); store.set('player', id); return id; })();
+let myName = store.get('name', ''), pending = null, asked = 0;
+async function api(opts, query = '') {
+  let r, d; try { r = await fetch('api/scores' + query, {...opts, signal: AbortSignal.timeout?.(12000)}); d = await r.json(); } catch { throw Error('Could not reach the leaderboard'); }
+  if (!r.ok) throw Error(d.error || 'Could not reach the leaderboard'); return d;
+}
+/* names come from other people: always written as text, never as HTML */
+function drawBoard(el, d, max) {
+  el.replaceChildren(...d.top.slice(0, max).map((p, i) => { const li = document.createElement('li'); if (p.me) li.className = 'me';
+    [['b', i + 1], ['span', p.name + (p.me ? ' (you)' : '')], ['strong', p.score.toLocaleString()]].forEach(([t, v]) => { const x = document.createElement(t); x.textContent = v; li.append(x); });
+    li.children[1].insertAdjacentHTML('beforeend', marks(p.stars, p.crowns)); return li; }));
+}
+function offerScore(entry, demo) {
+  pending = entry; asked++; $('dBoard').replaceChildren(); $('nameForm').hidden = !entry || !!myName; $('rename').hidden = true; $('retry').hidden = true; $('playerName').value = myName;
+  $('dRank').textContent = entry ? (myName ? 'Saving your score…' : 'Add your score to the leaderboard') : demo ? '' : set.safe ? '' : 'Custom speed or tiles: not on the leaderboard';
+  if (entry && myName) send();
+}
+async function send() {
+  const my = asked, e = pending; $('nameForm').hidden = true; $('retry').hidden = true; $('dRank').textContent = 'Saving your score…';
+  try { const d = await api({method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({...e, name: myName, player})}); if (my !== asked) return;
+    drawBoard($('dBoard'), d, 5); $('dRank').textContent = `${myName}, you are number ${d.me.rank} of ${d.count} on ${levelName()}` + (d.me.score > e.score ? `, with your best of ${d.me.score.toLocaleString()}` : ''); $('rename').hidden = false;
+  } catch (x) { if (my === asked) { $('dRank').textContent = x.message; $('retry').hidden = false; if (/name/.test(x.message)) $('nameForm').hidden = false; } }
+}
+$('nameForm').onsubmit = e => { e.preventDefault(); const v = $('playerName').value.trim(); if (!v || !pending) return; myName = v; store.set('name', v); $('playerName').blur(); send(); };
+$('retry').onclick = send;
+$('rename').onclick = () => { $('nameForm').hidden = false; $('rename').hidden = true; $('playerName').focus(); };
+
+const view = {song: SONGS[0].id, level: 1}; let looked = 0;
+$('bSong').innerHTML = SONGS.map(s => `<option value="${s.id}">${s.title}</option>`).join('');
+async function look() {
+  const my = ++looked; $('bSong').value = view.song; $('bLevels').innerHTML = LEVELS.map((l, i) => `<button type="button" data-i="${i}" aria-pressed="${i === view.level}">${l.name}</button>`).join('');
+  $('bNote').textContent = 'Loading scores…'; $('bList').replaceChildren(); $('forget').hidden = !myName; $('forget').textContent = 'Remove all my scores';
+  try { const d = await api({headers: {'x-player': player}}, `?song=${view.song}&level=${view.level}`); if (my !== looked) return; drawBoard($('bList'), d, 20);
+    $('bNote').textContent = !d.count ? 'No scores yet. Be the first.' : d.me && d.me.rank > 20 ? `You are number ${d.me.rank} of ${d.count}, with ${d.me.score.toLocaleString()}` : `${d.count} ${d.count === 1 ? 'player' : 'players'}`;
+  } catch (x) { if (my === looked) $('bNote').textContent = x.message; }
+}
+function openBoard(s) { if (s) view.song = s; if (levelOf() >= 0) view.level = levelOf(); $('board').showModal(); look(); }
+$('bSong').onchange = e => { view.song = e.target.value; look(); };
+$('bLevels').onclick = e => { if (e.target.dataset.i) { view.level = +e.target.dataset.i; look(); $('bLevels').children[view.level].focus(); } };
+$('forget').onclick = async () => { const b = $('forget'); if (b.textContent !== 'Tap again to remove them') return b.textContent = 'Tap again to remove them';
+  try { await api({method: 'DELETE', headers: {'x-player': player}}); myName = ''; store.set('name', ''); look(); } catch (x) { $('bNote').textContent = x.message; } };
+$('bClose').onclick = () => $('board').close(); $('scores').onclick = () => openBoard();
+$('board').onclick = e => { if (e.target === $('board')) $('board').close(); };
+$('invite').onclick = async () => { const url = location.origin + location.pathname, text = 'Can you beat my score on Tile Tunes?';
+  try { if (navigator.share) return await navigator.share({title: 'Tile Tunes', text, url}); await navigator.clipboard.writeText(url); $('invite').textContent = 'Link copied'; setTimeout(() => $('invite').textContent = 'Invite a friend', 2000); } catch {} };
 
 /* ---------- touch and keys ---------- */
 const fingers = new Map();
@@ -320,9 +368,9 @@ $('safeMode').onchange = e => { set.safe = e.target.checked; save(); };
 $('autoMode').onchange = e => { set.auto = e.target.checked; save(); };
 function list() {
   for (const kind of ['original','classic']) $(kind).innerHTML = SONGS.filter(s => s.kind === kind).map(s => { const b = best[bestKey(s.id)], c = Chart.build(s, set.tiles, set.speed);
-    return `<li>${art(s)}<div><h3>${s.title}</h3><p>${s.tag}${s.by ? `<br>${s.by}` : ''}</p><p class="rate"><b>${c.nps.toFixed(1)}</b> tiles a second</p>${marks(b?.stars || 0, b?.crowns || 0)}</div><div class="go"><button type="button" class="play" data-id="${s.id}">Play</button><button type="button" class="hear" data-id="${s.id}" data-demo="1" aria-label="Listen to ${s.title}">Listen</button></div></li>`; }).join('');
+    return `<li>${art(s)}<div><h3>${s.title}</h3><p>${s.tag}${s.by ? `<br>${s.by}` : ''}</p><p class="rate"><b>${c.nps.toFixed(1)}</b> tiles a second</p>${marks(b?.stars || 0, b?.crowns || 0)}</div><div class="go"><button type="button" class="play" data-id="${s.id}">Play</button><button type="button" class="hear" data-id="${s.id}" data-demo="1" aria-label="Listen to ${s.title}">Listen</button><button type="button" class="hear" data-board="${s.id}" aria-label="Scores for ${s.title}">Scores</button></div></li>`; }).join('');
 }
-document.querySelector('main').addEventListener('click', e => { const b = e.target.closest('[data-id]'); if (b) open(SONGS.find(s => s.id === b.dataset.id), !!b.dataset.demo); });
+document.querySelector('main').addEventListener('click', e => { const top = e.target.closest('[data-board]'); if (top) return openBoard(top.dataset.board); const b = e.target.closest('[data-id]'); if (b) open(SONGS.find(s => s.id === b.dataset.id), !!b.dataset.demo); });
 $('quick').onclick = () => open(SONGS[0]);
 sync(); requestAnimationFrame(frame);
 window.TT = {get run() { return run; }, open, SONGS, geom, tileY};

@@ -75,23 +75,28 @@ const Chart = (() => {
 
   /* density 0..3 → smallest gap between tiles, in seconds at the song's own tempo. Levels differ mainly in speed; only Easy is thinner:
      difficulty comes from speed, which quickens both the music and the fall. */
-  const GAP = [1, .66, .4, .2];
+  const GAP = [1, .66, .4, .2], EXTRA = .3, CLOSE = [.5, .34];
   /* seconds a tile takes to reach the line, and tile height as a share of the screen (LINE = where the line sits) */
   const LINE = .8, look = speed => 1.45 / speed ** 1.3;
   const height = speed => Math.min(.4, .229 + Math.max(0, 1 - speed) * .75);
 
   function build(song, density, speed) {
     const stepSec = 60 / (song.bpm * speed) / 4, tall = height(speed) * look(speed) / LINE / stepSec;   // tile height in steps
-    const f = flatten(song), gap = GAP[density] / (stepSec * speed), half = song.bar === 6 ? 3 : 8, beat = song.bar === 6 ? 3 : 4;
+    const f = flatten(song), half = song.bar === 6 ? 3 : 8, beat = song.bar === 6 ? 3 : 4; let gap = GAP[density] / (stepSec * speed);
     let seed = 7 + density; for (const ch of song.id) seed = (seed*31 + ch.charCodeAt(0)) >>> 0;
     const rnd = () => (seed = (seed*1664525 + 1013904223) >>> 0) / 4294967296;
     const rank = n => (n.s % song.bar === 0 ? 5 : n.s % half === 0 ? 4 : n.s % beat === 0 ? 3 : n.s % 2 === 0 ? 1.5 : 0) + Math.min(n.d, 8) * .15;
 
     // 1. keep the most important melody notes that fit the density
-    const kept = [], used = new Uint8Array(f.len + 1);
-    [...f.mel].sort((a, b) => rank(b) - rank(a) || a.s - b.s).forEach(n => {
-      if (kept.every(k => Math.abs(k.s - n.s) >= gap - .05)) { kept.push({...n}); used[n.s] = 1; }
-    });
+    const kept = [], used = new Uint8Array(f.len + 1), order = [...f.mel].sort((a, b) => rank(b) - rank(a) || a.s - b.s);
+    const add = (n, g) => { if (used[n.s] || kept.some(k => Math.abs(k.s - n.s) < g - .05)) return; kept.push({...n}); used[n.s] = 1; };
+    order.forEach(n => add(n, gap));
+    if (density < 2) {                                                   // then a few more in between, spread evenly through the song
+      const close = CLOSE[density] / (stepSec * speed), more = Math.round(kept.length * EXTRA), base = kept.length, room = order.filter(n => !used[n.s] && kept.every(k => Math.abs(k.s - n.s) >= close - .05)).sort((a, b) => a.s - b.s);
+      for (let i = 0; i < more; i++) add(room[Math.floor((i + .5) * room.length / more)] ?? kept[0], close);
+      for (const n of room) if (kept.length < base + more) add(n, close);
+      gap = close;
+    }
     const ghosts = f.mel.filter(n => !used[n.s]);
     kept.sort((a, b) => a.s - b.s);
 

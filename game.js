@@ -102,7 +102,11 @@ class Run {
     const t = this.t; this.pos = this.stepAt(t);
     for (let i = this.first; i < this.tiles.length; i++) { const n = this.tiles[i]; if (n.at > t + .02) break;
       if (n.state === 0) { if (this.bot && t >= n.at) this.hit(n, 0); else if (t > n.at + this.late) this.miss(n); }
-      if (n.state === 2) { n.fill01 = clamp((t - n.at) / (n.end - n.at), 0, 1); this.score += dt * 12; if (t >= n.end) { n.state = 3; this.score += 5; this.burst(n.l, n); } } }
+      if (n.state === 2 && n.to != null && n.touch && t < n.end) {              // the finger must slide along with a leaning tile
+        const f = n.touch, [y0, y1] = tileY(this, n, f.H, geom(this, f.H)); n.away = Math.abs(f.x / (f.W/4) - .5 - tileX(n, f.y, y0, y1)); n.off = n.away > .95 ? n.off + dt : 0;
+        if (n.off > .15) { this.drop(n); this.pop = {word: 'Slide!', t}; } }
+      if (n.state === 2) { n.fill01 = clamp((t - n.at) / (n.end - n.at), 0, 1); this.score += dt * 12; if (t >= n.end) { n.state = 3; const slid = n.to != null && n.touch && n.away < .5;          // standing still is fine, sliding along pays extra
+        this.score += slid ? 10 * (this.fever ? 2 : 1) : 5; if (slid) this.floats.push({text: 'Slide +' + 10 * (this.fever ? 2 : 1), l: n.to + .5, y: LINE - .04, t}); this.burst(n.to ?? n.l, n); } } }
     while (this.first < this.tiles.length && this.tiles[this.first].end < t - 2) this.first++;
     const lap = this.pos / this.len, stars = clamp(Math.floor(lap * 3), 0, 3), crowns = clamp(Math.floor(lap) - 1, 0, 3);
     if (stars > this.stars) { this.stars = stars; this.say(stars === 3 ? 'Three stars! Faster!' : 'Star!', t); }
@@ -117,14 +121,14 @@ class Run {
     let pick = null, near = 1e9, close = false;
     for (let i = this.first; i < this.tiles.length; i++) { const n = this.tiles[i]; if (n.at > t + this.look * 1.5) break;
       let gap = 1e9;                                                     // 0 = finger on the tile, else distance to it
-      if (touch) { const [y0, y1] = tileY(this, n, touch.H, k), dx = Math.max(n.l*lw - touch.x, touch.x - (n.l+1)*lw, 0), dy = Math.max(y0 - touch.y, touch.y - y1, 0);
+      if (touch) { const [y0, y1] = tileY(this, n, touch.H, k), tx = tileX(n, touch.y, y0, y1), dx = Math.max(tx*lw - touch.x, touch.x - (tx+1)*lw, 0), dy = Math.max(y0 - touch.y, touch.y - y1, 0);
         if (dx <= mx && dy <= my) gap = dx + dy; }
       const inLane = n.l === lane && n.at < t + .45;                       // or simply the right lane at about the right time
       if (n.state === 0) { const d = gap < 1e9 ? gap : inLane ? 1e6 + n.at : 1e9; if (d < near) { near = d; pick = n; } }
       else if (gap < 1e9 || (n.l === lane && (n.state === 2 || (n.state > 2 && t - Math.max(n.when, n.end) < .35)))) close = true;   // a bounce on a tile already played
     }
     this.flash[pick ? pick.l : lane] = 1;
-    if (pick) { this.hit(pick, t - pick.at); return pick; }
+    if (pick) { pick.touch = touch; pick.off = 0; this.hit(pick, t - pick.at); return pick; }
     if (t <= 0 || close) return;                                         // the count-in and bounces are free
     this.combo = 0; this.wrong = {lane, t}; this.pop = {word: 'Wrong', t}; if (!this.silent) Synth.thud();
     if (!set.safe) { this.lost = 'Wrong tap'; this.finish?.(false); }
@@ -137,7 +141,8 @@ class Run {
     this.pop = {word, t: this.t}; n.state = n.hold ? 2 : 3; n.when = this.t; this.flash[n.l] = 1; this.burst(n.l, n);
     if (!this.silent && !this.auto && !this.bot) n.voice = this.sound(n, this.t0 + n.at);
   }
-  release(n) { if (n.state !== 2) return; if (this.t < n.end - .35) { n.state = 4; n.voice?.stop(0); this.combo = this.topTier = 0; } else { n.state = 3; this.score += 5; } }
+  release(n) { if (n.state !== 2) return; if (this.t < n.end - .35) { this.drop(n); } else { n.state = 3; this.score += 5; } }
+  drop(n) { n.state = 4; n.voice?.stop(0); this.combo = this.topTier = 0; }
   miss(n) {
     n.state = 5; n.when = this.t; this.combo = this.topTier = 0; this.count.Miss++; this.pop = {word: 'Miss', t: this.t};
     if (this.t < this.safeUntil) return; this.safeUntil = this.t + 1; this.hurt = 1; if (!this.silent) Synth.thud();
@@ -166,8 +171,26 @@ const crownPath = (g, x, y, r) => { g.beginPath(); [[-1,.75],[-1,-.45],[-.45,.1]
 const heart = (g, x, y, r) => { g.beginPath(); g.moveTo(x, y + r*.9); g.bezierCurveTo(x - r*1.7, y - r*.2, x - r*.7, y - r*1.3, x, y - r*.35); g.bezierCurveTo(x + r*.7, y - r*1.3, x + r*1.7, y - r*.2, x, y + r*.9); };
 const LINE = Chart.LINE;
 const geom = (run, H) => { const px = H*LINE / run.look * run.step; return {px, th: H * run.tall}; };
+/* left edge, in lanes, of a tile at height y; only leaning tiles change with height */
+const tileX = (n, y, y0, y1) => n.to == null ? n.l : n.l + (n.to - n.l) * clamp((y1 - y) / (y1 - y0), 0, 1);
 const tileY = (run, n, H, g) => { const bottom = H*LINE + g.th*.4 + (run.pos - n.s) * g.px; return [bottom - g.th - n.hold*g.px, bottom]; };
 
+/* a hold that leans into the next lane */
+function slide(g, run, n, y0, y1, lw, th, u, party) {
+  const X = y => tileX(n, y, y0, y1)*lw, slab = (a, b) => { g.beginPath(); g.moveTo(X(b) + u, b); g.lineTo(X(a) + u, a); g.lineTo(X(a) + lw - u, a); g.lineTo(X(b) + lw - u, b); g.closePath(); };
+  slab(y0, y1);
+  if (n.state === 5) { g.fillStyle = '#e8173f'; return g.fill(); }
+  const f = g.createLinearGradient(0, y0, 0, y1); f.addColorStop(0, '#c026b8'); f.addColorStop(1, '#5b35e0');
+  g.globalAlpha = n.state === 0 ? 1 : n.state === 2 ? .75 : .3; g.fillStyle = party && n.state === 0 ? party : f; g.fill(); g.globalAlpha = 1;
+  g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 2*u; if (n.state === 0) g.stroke();
+  if (n.state === 2 || n.state === 3) { const top = Math.max(y0, y1 - th - n.fill01*(y1 - y0 - th)); slab(top, y1); g.fillStyle = n.state === 2 ? 'rgba(255,214,255,.85)' : 'rgba(255,214,255,.35)'; g.fill();
+    if (n.state === 2) { g.beginPath(); g.ellipse(X(top) + lw/2, top, lw*.42, lw*.2, 0, 0, 7); g.fillStyle = '#fff'; g.fill(); } }
+  if (n.state > 2) return;
+  const mid = y => X(y) + lw/2, a = y0 + 16*u, b = y1 - th*.45; g.strokeStyle = g.fillStyle = '#fff'; g.lineWidth = 3*u; g.lineCap = 'round'; g.lineJoin = 'round';
+  g.beginPath(); g.moveTo(mid(b), b); g.lineTo(mid(a), a); g.stroke();
+  const tilt = Math.atan2(X(y0) - X(y1), y1 - y0);                         // arrows point the way to slide
+  for (let y = b, i = 0; y > a; y -= 52*u, i++) { g.save(); g.translate(mid(y), y); g.rotate(tilt); g.beginPath(); const s = (i ? 5 : 11)*u; g.moveTo(-s, s); g.lineTo(0, -s*.6); g.lineTo(s, s); i ? g.fill() : g.stroke(); g.restore(); }
+}
 const PARTY = ['#ff4d6d','#ff9f1c','#ffe14d','#3ddc84','#35c4ee','#b77bff'];
 const TIER = [['#0b0b13','#0b0b13'],['#4a22c9','#1d0b66'],['#c4168f','#5c0650'],['#ff5a1f','#a3110a']];   // tile colour for each streak level
 const rainbow = (g, y0, y1, shift) => { const f = g.createLinearGradient(0, y0, 0, y1); for (let i = 0; i <= 6; i++) f.addColorStop(i/6, `hsl(${(i*60 + shift) % 360},95%,58%)`); return f; };
@@ -184,6 +207,7 @@ function paint(g, W, H, run, dt, hud, top = 0) {
   for (let i = run.first; i < run.tiles.length; i++) {
     const n = run.tiles[i], [y0, y1] = tileY(run, n, H, k); if (y1 < 0) break; if (y0 > H) continue;
     const x = n.l*lw, h = y1 - y0;
+    if (n.to != null) { slide(g, run, n, y0, y1, lw, k.th, u, party); continue; }
     if (n.state === 0 || n.state === 5) {
       if (n.hold) { const f = g.createLinearGradient(0, y0, 0, y1); f.addColorStop(0, '#2aa8ff'); f.addColorStop(.75, '#0b2a63'); f.addColorStop(1, '#0a0a12'); g.fillStyle = f; }
       else { const f = n.kind === 'rainbow' ? rainbow(g, y0, y1, spin) : g.createLinearGradient(0, y0, 0, y1);
@@ -338,6 +362,7 @@ stage.addEventListener('pointerdown', e => {
   const r = stage.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
   fingers.set(e.pointerId, run.press(clamp(Math.floor(x / r.width * 4), 0, 3), {x, y, W: r.width, H: r.height}));
 });
+stage.addEventListener('pointermove', e => { const n = fingers.get(e.pointerId); if (!n?.touch) return; const r = stage.getBoundingClientRect(); n.touch.x = e.clientX - r.left; n.touch.y = e.clientY - r.top; });
 const up = id => { const n = fingers.get(id); fingers.delete(id); if (n) run?.release(n); };
 ['pointerup','pointercancel'].forEach(t => addEventListener(t, e => up(e.pointerId)));
 stage.addEventListener('contextmenu', e => e.preventDefault());

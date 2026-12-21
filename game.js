@@ -1,15 +1,15 @@
 {
 const $ = id => document.getElementById(id), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const LEVELS = [
-  {name:'Easy', speed:1, tiles:1}, {name:'Normal', speed:1.2, tiles:1},
-  {name:'Hard', speed:1.4, tiles:1}, {name:'Extreme', speed:1.6, tiles:1}];
+  {name:'Easy', speed:1.1, tiles:1}, {name:'Normal', speed:1.32, tiles:1},
+  {name:'Hard', speed:1.54, tiles:1}, {name:'Extreme', speed:1.76, tiles:1}];
 const TILE_WORDS = ['Fewest','Few','Some','Many'], LIVES = 3, LAPS = 4, LAP_UP = 1.08, FEVER = 7;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* ---------- saved settings and records ---------- */
 const store = {get(k, d) { try { return JSON.parse(localStorage.getItem('tiletunes-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('tiletunes-' + k, JSON.stringify(v)); } catch {} }};
-const set = Object.assign({speed:1.2, tiles:1, safe:false, auto:false, offset:0}, store.get('settings', {}));
-if (set.v !== 3) { const i = store.get('settings') ? (set.v === 2 ? [.85, 1, 1.2, 1.4] : [.85, 1, 1.12, 1.25]).indexOf(set.speed) : 1; Object.assign(set, {v: 3, tiles: 1}, LEVELS[i] && {speed: LEVELS[i].speed}); }   // settings from before levels changed
+const set = Object.assign({speed:1.32, tiles:1, safe:false, auto:false, offset:0}, store.get('settings', {}));
+if (set.v !== 4) { const i = store.get('settings') ? ({2: [.85, 1, 1.2, 1.4], 3: [1, 1.2, 1.4, 1.6]}[set.v] || [.85, 1, 1.12, 1.25]).indexOf(set.speed) : 1; Object.assign(set, {v: 4, tiles: 1}, LEVELS[i] && {speed: LEVELS[i].speed}); }   // settings from before levels changed
 let best = store.get('best3', {});
 const levelOf = () => LEVELS.findIndex(l => l.speed === set.speed && l.tiles === set.tiles);
 const levelName = () => LEVELS[levelOf()]?.name ?? 'Custom';

@@ -5,7 +5,7 @@ require('../songs.js'); require('../chart.js');
 
 const URL_ = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
 const TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
-const SPEEDS = [1, 1.2, 1.4, 1.6], TILES = [1, 1, 1, 1];                                     // same order as LEVELS in game.js
+const SPEEDS = [1.1, 1.32, 1.54, 1.76], TILES = [1, 1, 1, 1];                                     // same order as LEVELS in game.js
 const hash = s => createHash('sha256').update(s).digest('hex').slice(0, 20);
 
 async function redis(...cmds) {

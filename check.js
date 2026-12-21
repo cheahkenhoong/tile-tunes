@@ -1,6 +1,6 @@
 // Run with: node check.js  — verifies bar lengths and prints tile counts for every difficulty.
 require('./songs.js'); require('./chart.js');
-const P=[[1,1],[1.2,1],[1.4,1],[1.6,1]];
+const P=[[1.1,1],[1.32,1],[1.54,1],[1.76,1]];
 for (const s of SONGS) {
   const row = P.map(([sp,d]) => { const c=Chart.build(s,d,sp);
     const last=[-9,-9,-9,-9]; for(const t of c.tiles) for(const l of t.to==null?[t.l]:[t.l,t.to]){ if(!(l>=0&&l<4)||t.s<last[l]) throw Error('overlap '+s.id+' '+t.s); last[l]=t.s+t.hold+c.tall; }

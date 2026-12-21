@@ -7,3 +7,5 @@ A four-lane rhythm game for phones and computers. Tap the black tiles on the bea
 - After changing songs or tile rules, run `node check.js`.
 
 New songs were composed for this game. Classics are public-domain compositions in new arrangements.
+
+Deployed on Vercel from the `main` branch: https://tile-tunes.vercel.app

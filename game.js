@@ -36,7 +36,7 @@ const art = s => `<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice
 /* ---------- one play-through ---------- */
 class Run {
   constructor(song, {bot = false, silent = false, speed = set.speed, tiles = set.tiles} = {}) {
-    Object.assign(this, {song, bot, silent, density: tiles, combo: 0, maxCombo: 0, score: 0, count: {Perfect:0, Great:0, Good:0, Miss:0}, stars: 0, crowns: 0, parts: [], floats: [], flash: [0,0,0,0], pop: null, safeUntil: 0, hurt: 0});
+    Object.assign(this, {song, bot, silent, density: tiles, combo: 0, maxCombo: 0, score: 0, count: {Perfect:0, Great:0, Good:0, Miss:0}, stars: 0, crowns: 0, earned: [], markHit: 0, markMiss: 0, parts: [], floats: [], flash: [0,0,0,0], pop: null, safeUntil: 0, hurt: 0});
     this.step = 60 / (song.bpm * speed) / 4;
     this.chart = Chart.build(song, tiles, speed);
     this.len = this.chart.len; this.lead = song.bar === 6 ? 12 : 16;
@@ -108,9 +108,11 @@ class Run {
       if (n.state === 2) { n.fill01 = clamp((t - n.at) / (n.end - n.at), 0, 1); { const p = t > n.at ? dt * 12 * (this.fever ? 2 : 1) : 0; this.score += p; n.got = (n.got || 0) + p; } if (t >= n.end) { n.state = 3; const slid = n.to != null && n.touch && n.away < .5;          // standing still is fine, sliding along pays extra
         this.finishHold(n, slid ? 10 : 5, slid ? 'Slide ' : ''); this.burst(n.to ?? n.l, n); } } }
     while (this.first < this.tiles.length && this.tiles[this.first].end < t - 2) this.first++;
-    const lap = this.pos / this.len, stars = clamp(Math.floor(lap * 3), 0, 3), crowns = clamp(Math.floor(lap) - 1, 0, 3);
-    if (stars > this.stars) { this.stars = stars; this.say(stars === 3 ? 'Three stars! Faster!' : 'Star!', t); }
-    if (crowns > this.crowns) { this.crowns = crowns; this.say('Crown!', t); }
+    /* six marks along the way: three stars in round one, then a crown per round. Each needs half the tiles since the last mark */
+    const lap = this.pos / this.len, reached = clamp(lap < 1 ? Math.floor(lap * 3) : 2 + Math.floor(lap), 0, 6);
+    while (this.earned.length < reached) { const c = this.count, hit = c.Perfect + c.Great + c.Good, h = hit - this.markHit, m = c.Miss - this.markMiss, got = h > 0 && h >= m, star = this.earned.length < 3;
+      this.markHit = hit; this.markMiss = c.Miss; this.earned.push(got); if (!got) continue;
+      if (star) { this.stars++; this.say(this.stars === 3 ? 'Three stars! Faster!' : 'Star!', t); } else { this.crowns++; this.say('Crown!', t); } }
     if (this.pos >= this.len * LAPS + 4) this.finish?.(true);
   }
   say(big, t) { this.shout = {text: big, t}; }
@@ -130,8 +132,9 @@ class Run {
     this.flash[pick ? pick.l : lane] = 1;
     if (pick) { pick.touch = touch; pick.off = 0; this.hit(pick, t - pick.at); return pick; }
     if (t <= 0 || close) return;                                         // the count-in and bounces are free
-    this.combo = 0; this.wrong = {lane, t}; this.pop = {word: 'Wrong', t}; if (!this.silent) Synth.thud();
-    if (!set.safe) { this.lost = 'Wrong tap'; this.finish?.(false); }
+    this.combo = this.topTier = 0; this.wrong = {lane, t}; this.pop = {word: 'Wrong', t}; if (!this.silent) Synth.thud();
+    if (set.safe || t < this.safeUntil) return; this.safeUntil = t + .6;   // one slip with two fingers costs one heart
+    this.hurt = 1; if (--this.lives <= 0) this.finish?.(false);
   }
   hit(n, off) {
     this.pos = this.stepAt(this.t); const a = Math.abs(off), word = a < .09 ? 'Perfect' : a < .18 ? 'Great' : 'Good';
@@ -150,9 +153,7 @@ class Run {
   }
   miss(n) {
     n.state = 5; n.when = this.t; this.combo = this.topTier = 0; this.count.Miss++; this.pop = {word: 'Miss', t: this.t};
-    if (this.t < this.safeUntil) return; this.safeUntil = this.t + 1; this.hurt = 1; if (!this.silent) Synth.thud();
-    if (!set.safe && !this.bot && --this.lives <= 0) this.finish?.(false);
-  }
+  }                                                                      // a missed tile only ends the streak; it never costs a heart
   burst(l, n) { if (calm) return; const y = Math.min(0, (this.pos - n.s) * this.step / this.look) * LINE / .4; for (let i = 0; i < 9; i++) this.parts.push({l: l + .5 + (Math.random()-.5)*.6, y, vx: (Math.random()-.5)*1.6, vy: -.2 - Math.random()*.7, a: 1, r: 2 + Math.random()*5, c: n.kind || this.fever ? PARTY[i % PARTY.length] : '#fff'}); if (this.parts.length > 140) this.parts.splice(0, 40); }
   end() { this.on = false; clearInterval(this.timer); Synth.hush(); }
 }
@@ -184,7 +185,7 @@ const tileY = (run, n, H, g) => { const bottom = H*LINE + g.th*.4 + (run.pos - n
 function slide(g, run, n, y0, y1, lw, th, u, party) {
   const X = y => tileX(n, y, y0, y1)*lw, slab = (a, b) => { g.beginPath(); g.moveTo(X(b) + u, b); g.lineTo(X(a) + u, a); g.lineTo(X(a) + lw - u, a); g.lineTo(X(b) + lw - u, b); g.closePath(); };
   slab(y0, y1);
-  if (n.state === 5) { g.fillStyle = '#e8173f'; return g.fill(); }
+  if (n.state === 5) { g.fillStyle = 'rgba(70,70,90,.7)'; return g.fill(); }
   const f = g.createLinearGradient(0, y0, 0, y1); f.addColorStop(0, '#c026b8'); f.addColorStop(1, '#5b35e0');
   g.globalAlpha = n.state === 0 ? 1 : n.state === 2 ? .75 : .3; g.fillStyle = party && n.state === 0 ? party : f; g.fill(); g.globalAlpha = 1;
   g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 2*u; if (n.state === 0) g.stroke();
@@ -219,7 +220,7 @@ function paint(g, W, H, run, dt, hud, top = 0) {
         if (n.kind !== 'rainbow') { const [a, b] = n.kind === 'gold' ? ['#fff2a1','#ffab00'] : n.kind === 'heart' ? ['#ff9ac0','#ff2d6f'] : [c0, c1]; f.addColorStop(0, a); f.addColorStop(1, b); }
         g.fillStyle = f; }
       if (party && !n.kind) g.fillStyle = party;
-      if (n.state === 5) g.fillStyle = '#e8173f';
+      if (n.state === 5) g.fillStyle = 'rgba(70,70,90,.7)';
       g.fillRect(x + u, y0, lw - 2*u, h - 2*u);
       g.fillStyle = 'rgba(255,255,255,.22)'; g.fillRect(x + u, y0, lw - 2*u, 3*u);
       if (n.state === 0 && (n.kind || party || run.tier)) { g.strokeStyle = '#fff'; g.lineWidth = (n.kind ? 4 : 2)*u; g.strokeRect(x + 3*u, y0 + 2*u, lw - 6*u, h - 5*u); }
@@ -242,7 +243,7 @@ function paint(g, W, H, run, dt, hud, top = 0) {
   const y = top + 26*u, x0 = 62*u, x1 = W - 62*u, prog = clamp(run.pos / run.len, 0, LAPS);
   const f = prog <= 1 ? prog*.5 : .5 + (prog - 1)/6;
   g.fillStyle = 'rgba(0,0,30,.3)'; g.fillRect(x0, y - 3*u, x1 - x0, 6*u); g.fillStyle = '#ffe14d'; g.fillRect(x0, y - 3*u, (x1 - x0)*f, 6*u);
-  for (let i = 1; i < 7; i++) { const on = i <= 3 ? run.stars >= i : run.crowns >= i - 3, x = x0 + (x1 - x0)*i/6; (i <= 3 ? starPath : crownPath)(g, x, y, (i <= 3 ? 12 : 9)*u);
+  for (let i = 1; i < 7; i++) { const on = run.earned[i-1], x = x0 + (x1 - x0)*i/6; (i <= 3 ? starPath : crownPath)(g, x, y, (i <= 3 ? 12 : 9)*u);
     g.fillStyle = on ? '#ffe14d' : '#dfe6f5'; g.strokeStyle = 'rgba(0,0,40,.55)'; g.lineWidth = 2.5*u; g.stroke(); g.fill(); }
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
   const text = (s, x, y, size, fill = '#fff') => { g.font = `${size}px "Lilita One", "Arial Black", sans-serif`; g.lineWidth = size*.16; g.strokeStyle = 'rgba(8,10,40,.75)'; g.strokeText(s, x, y); g.fillStyle = fill; g.fillText(s, x, y); };
@@ -250,7 +251,7 @@ function paint(g, W, H, run, dt, hud, top = 0) {
   if (run.bot) text('Demo', W/2, top + 122*u, 20*u, '#ffe14d');
   else if (!set.safe) for (let i = 0; i < run.maxLives; i++) { heart(g, W/2 + (i - (run.maxLives-1)/2)*24*u, top + 122*u, 9*u); g.fillStyle = i < run.lives ? '#ff3d6e' : 'rgba(0,0,30,.35)'; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1.5*u; g.stroke(); }
   if (run.pop && run.t - run.pop.t < .5) { const a = run.t - run.pop.t, s = calm ? 1 : 1 + .3*Math.exp(-a*18); g.globalAlpha = clamp((.5 - a)*5, 0, 1);
-    text(run.pop.word, W/2, top + 172*u, 36*u*s, {Perfect:'#ffe14d', Great:'#7dffce', Good:'#fff', Miss:'#ff8fa6', Wrong:'#fff'}[run.pop.word]); if (run.combo > 4) text(`${run.combo} in a row`, W/2, top + 206*u, 21*u); g.globalAlpha = 1; }
+    text(run.pop.word, W/2, top + 172*u, 36*u*s, {Perfect:'#ffe14d', Great:'#7dffce', Good:'#fff', Miss:'#dfe6f5', Wrong:'#fff'}[run.pop.word]); if (run.combo > 4) text(`${run.combo} in a row`, W/2, top + 206*u, 21*u); g.globalAlpha = 1; }
   const times = (1 + run.tier) * (run.fever ? 2 : 1); if (times > 1) text(times + '×', W - 34*u, top + 82*u, 30*u, '#ffe14d');
   if (party) { g.fillStyle = 'rgba(0,0,30,.35)'; g.fillRect(x0, top + 44*u, x1 - x0, 7*u); g.fillStyle = rainbow(g, 0, H, spin*3); g.fillRect(x0, top + 44*u, (x1 - x0) * clamp((run.feverEnd - run.t)/FEVER, 0, 1), 7*u); }
   run.floats = run.floats.filter(f => run.t - f.t < .9);
@@ -304,7 +305,7 @@ function finish(won) {
   if (record) best[key] = {score, stars: Math.max(r.stars, old?.stars || 0), crowns: Math.max(r.crowns, old?.crowns || 0)};
   else if (!r.bot && !set.safe && old) best[key] = {...old, stars: Math.max(r.stars, old.stars), crowns: Math.max(r.crowns, old.crowns)};
   store.set('best', best);
-  $('dTitle').textContent = won ? 'All rounds cleared' : r.lost ? r.lost : r.stars === 3 ? 'Song finished' : r.stars ? 'So close' : 'Out of hearts';
+  $('dTitle').textContent = won ? 'All rounds cleared' : r.stars === 3 ? 'Song finished' : r.stars ? 'So close' : 'Out of hearts';
   $('dMarks').innerHTML = marks(r.stars, r.crowns); $('dScore').textContent = score.toLocaleString();
   $('dBest').textContent = r.bot ? 'That was the demo. Your turn.' : set.safe ? 'Practice mode: scores are not saved' : record ? 'New best score' : `Best ${(old?.score || 0).toLocaleString()}`;
   $('dStats').innerHTML = [['Perfect', c.Perfect], ['Great', c.Great], ['Good', c.Good], ['Missed', c.Miss], ['Best streak', r.maxCombo], ['Tiles hit', total ? Math.round((total - c.Miss)/total*100) + '%' : '–']].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
@@ -389,7 +390,7 @@ function save() { store.set('settings', set); sync(); }
 function sync() {
   levels($('mLevels')); $('speed').value = set.speed; $('tiles').value = set.tiles; $('offset').value = set.offset; $('safeMode').checked = set.safe; $('autoMode').checked = set.auto;
   $('speedOut').textContent = set.speed.toFixed(2) + '×'; $('tilesOut').textContent = TILE_WORDS[set.tiles]; $('offsetOut').textContent = (set.offset > 0 ? '+' : '') + set.offset + ' ms';
-  $('levelNote').textContent = `${levelName()}: ${set.safe ? 'unlimited hearts' : LIVES[set.tiles] + ' hearts. Tapping outside the tiles ends the song'}`; list();
+  $('levelNote').textContent = `${levelName()}: ${set.safe ? 'unlimited hearts' : LIVES[set.tiles] + ' hearts. Only a tap outside the tiles costs a heart'}`; list();
 }
 $('speed').oninput = e => { set.speed = +e.target.value; save(); };
 $('tiles').oninput = e => { set.tiles = +e.target.value; save(); };

@@ -104,7 +104,7 @@ const Chart = (() => {
     kept.forEach((n, i) => {
       const next = kept[i+1] ? kept[i+1].s : f.len, long = steps => steps * stepSec * speed >= .79, own = long(Math.min(n.d, next - n.s)), pick = rnd() < .3 && long(next - n.s), r1 = rnd(), r2 = rnd();   // the same notes on every level
       const len = (own ? Math.min(n.d, next - n.s) : pick ? Math.min(next - n.s, 1.3 / (stepSec * speed)) : 0) - .06/stepSec - tall;   // now and then a tile is held on through notes the backing plays
-      n.hold = len >= tall * .1 ? len : 0;
+      n.hold = len >= tall * .1 ? Math.min(len, tall * .25 / height(speed)) : 0;   // never more than a quarter of the screen longer than a normal tile
       if (n.hold && r1 < .6) {               // some holds lean into the next lane: slide to follow them
         n.lean = kept[i+1] && kept[i+1].m < n.m ? -1 : 1;
         const end = n.s + n.hold + tall;                          // with room after it, two lean side by side

@@ -51,7 +51,7 @@ class Run {
       for (const e of evs) this.back.push(e); }
     this.look = Chart.look(tiles, speed); this.tall = Chart.height(tiles, speed);
     this.late = this.look * (1 - LINE + this.tall * .5) / LINE;          // seconds after the line until a tile has left the screen
-    this.special(); this.feverEnd = -1;
+    this.special(); this.feverEnd = -Infinity;
     this.first = 0; this.sched = 0; this.botI = 0; this.t = -this.lead * this.step; this.on = false;
   }
   /* bonus tiles, placed differently in every round: gold = points, rainbow = double points for a while, heart = a life back */
@@ -105,8 +105,8 @@ class Run {
       if (n.state === 2 && n.to != null && n.touch && t < n.end) {              // the finger must slide along with a leaning tile
         const f = n.touch, [y0, y1] = tileY(this, n, f.H, geom(this, f.H)); n.away = Math.abs(f.x / (f.W/4) - .5 - tileX(n, f.y, y0, y1)); n.off = n.away > .95 ? n.off + dt : 0;
         if (n.off > .15) { this.drop(n); this.pop = {word: 'Slide!', t}; } }
-      if (n.state === 2) { n.fill01 = clamp((t - n.at) / (n.end - n.at), 0, 1); this.score += dt * 12; if (t >= n.end) { n.state = 3; const slid = n.to != null && n.touch && n.away < .5;          // standing still is fine, sliding along pays extra
-        this.score += slid ? 10 * (this.fever ? 2 : 1) : 5; if (slid) this.floats.push({text: 'Slide +' + 10 * (this.fever ? 2 : 1), l: n.to + .5, y: LINE - .04, t}); this.burst(n.to ?? n.l, n); } } }
+      if (n.state === 2) { n.fill01 = clamp((t - n.at) / (n.end - n.at), 0, 1); { const p = t > n.at ? dt * 12 * (this.fever ? 2 : 1) : 0; this.score += p; n.got = (n.got || 0) + p; } if (t >= n.end) { n.state = 3; const slid = n.to != null && n.touch && n.away < .5;          // standing still is fine, sliding along pays extra
+        this.finishHold(n, slid ? 10 : 5, slid ? 'Slide ' : ''); this.burst(n.to ?? n.l, n); } } }
     while (this.first < this.tiles.length && this.tiles[this.first].end < t - 2) this.first++;
     const lap = this.pos / this.len, stars = clamp(Math.floor(lap * 3), 0, 3), crowns = clamp(Math.floor(lap) - 1, 0, 3);
     if (stars > this.stars) { this.stars = stars; this.say(stars === 3 ? 'Three stars! Faster!' : 'Star!', t); }
@@ -141,8 +141,13 @@ class Run {
     this.pop = {word, t: this.t}; n.state = n.hold ? 2 : 3; n.when = this.t; this.flash[n.l] = 1; this.burst(n.l, n);
     if (!this.silent && !this.auto && !this.bot) n.voice = this.sound(n, this.t0 + n.at);
   }
-  release(n) { if (n.state !== 2) return; if (this.t < n.end - .35) { this.drop(n); } else { n.state = 3; this.score += 5; } }
-  drop(n) { n.state = 4; n.voice?.stop(0); this.combo = this.topTier = 0; }
+  /* letting go early costs nothing: a hold simply earns points for as long as it was held, plus a bonus at the end */
+  release(n) { if (n.state !== 2) return; if (this.t >= n.end - .35) { n.state = 3; this.finishHold(n, 5, ''); } else this.drop(n); }
+  drop(n) { n.state = 4; n.voice?.stop(0); this.finishHold(n, 0, ''); }
+  finishHold(n, extra, word) {
+    extra *= this.fever ? 2 : 1; this.score += extra; const got = Math.round((n.got || 0) + extra);
+    if (got) this.floats.push({text: `${word}+${got}`, l: (n.to ?? n.l) + .5, y: LINE - .04, t: this.t});
+  }
   miss(n) {
     n.state = 5; n.when = this.t; this.combo = this.topTier = 0; this.count.Miss++; this.pop = {word: 'Miss', t: this.t};
     if (this.t < this.safeUntil) return; this.safeUntil = this.t + 1; this.hurt = 1; if (!this.silent) Synth.thud();

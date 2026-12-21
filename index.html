@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Tile Tunes</title>
-<meta name="claude:search" content="Tile Tunes is a four-lane rhythm game like Magic Tiles and Piano Tiles. Black tiles fall in time with the music; the player taps them and holds the long blue ones, and tapping outside a tile ends the game. It has thirteen songs, seven original pop, disco, phonk and piano tracks plus six public-domain classics, four difficulty levels, and sliders for speed and number of tiles. Bright yellow menu, colourful playing field.">
+<meta name="claude:search" content="Tile Tunes is a four-lane rhythm game like Magic Tiles and Piano Tiles. Black tiles fall in time with the music; the player taps them and holds the long blue ones, and tapping outside a tile ends the game. Gold, rainbow and heart tiles give bonuses. It has thirteen songs, seven original pop, disco, phonk and piano tracks plus six public-domain classics, four difficulty levels, and sliders for speed and number of tiles. Bright yellow menu, colourful playing field.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Rubik:wght@400;500;700&display=swap">
@@ -35,6 +35,7 @@ section h2{margin-top:0}section+section{margin-top:32px}summary{min-height:44px;
 .dials label{display:grid;grid-template-columns:1fr auto;font-weight:500}output{font-weight:700}
 input[type=range]{grid-column:1/-1;width:100%;height:44px;margin:0;accent-color:var(--ink)}
 .dials .tick{grid-template-columns:24px 1fr;gap:12px;align-items:center;min-height:44px;font-weight:400}.tick input{width:24px;height:24px;margin:0;accent-color:var(--ink)}
+.kinds{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px 28px}.kinds p{display:flex;gap:12px;align-items:center;font-size:15px;line-height:1.35}.kinds i{flex:none;width:30px;height:54px;border:2px solid #fff;outline:2px solid var(--ink);border-radius:3px}.kinds b{display:block}
 ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,350px),1fr));gap:14px}
 li{background:var(--card);border-radius:16px;display:grid;grid-template-columns:96px minmax(0,1fr) auto;gap:14px;align-items:center;overflow:hidden;padding-right:12px;min-height:124px}
 li>svg{width:96px;height:100%;object-fit:cover;align-self:stretch}
@@ -79,6 +80,14 @@ dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 20px;marg
       <label class="tick" for="safeMode"><input type="checkbox" id="safeMode"><span>Practice: mistakes never end the song</span></label>
       <label class="tick" for="autoMode"><input type="checkbox" id="autoMode"><span>Always play the tune, even when I miss</span></label>
     </div></details>
+  </section>
+  <section><h2>Special tiles</h2>
+    <div class="kinds">
+      <p><i style="background:linear-gradient(#fff2a1,#ffab00)"></i><span><b>Gold</b> 20 bonus points</span></p>
+      <p><i style="background:linear-gradient(#ff4d6d,#ff9f1c,#ffe14d,#3ddc84,#35c4ee,#b77bff)"></i><span><b>Rainbow</b> double points for 7 seconds</span></p>
+      <p><i style="background:linear-gradient(#ff9ac0,#ff2d6f)"></i><span><b>Heart</b> wins back a heart, or 15 points if you're full</span></p>
+      <p><i style="background:linear-gradient(90deg,#4a22c9 33%,#c4168f 33% 66%,#ff5a1f 66%)"></i><span><b>Streak colours</b> 25 in a row turns tiles purple for 2×, then pink 3×, then fire 4×</span></p>
+    </div>
   </section>
   <section><h2>New songs</h2><ul id="original"></ul></section>
   <section><h2>Classics</h2><ul id="classic"></ul></section>

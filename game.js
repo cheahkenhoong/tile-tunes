@@ -3,7 +3,7 @@ const $ = id => document.getElementById(id), clamp = (v, a, b) => Math.max(a, Ma
 const LEVELS = [
   {name:'Easy', speed:.85, tiles:0}, {name:'Normal', speed:1, tiles:1},
   {name:'Hard', speed:1.12, tiles:2}, {name:'Extreme', speed:1.25, tiles:3}];
-const TILE_WORDS = ['Few','Some','Many','Loads'], LIVES = [5, 4, 3, 2], LAPS = 4, LAP_UP = 1.08;
+const TILE_WORDS = ['Few','Some','Many','Loads'], LIVES = [5, 4, 3, 2], LAPS = 4, LAP_UP = 1.08, FEVER = 7;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* ---------- saved settings and records ---------- */
@@ -36,9 +36,9 @@ const art = s => `<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice
 /* ---------- one play-through ---------- */
 class Run {
   constructor(song, {bot = false, silent = false, speed = set.speed, tiles = set.tiles} = {}) {
-    Object.assign(this, {song, bot, silent, density: tiles, combo: 0, maxCombo: 0, score: 0, count: {Perfect:0, Great:0, Good:0, Miss:0}, stars: 0, crowns: 0, parts: [], flash: [0,0,0,0], pop: null, safeUntil: 0, hurt: 0});
+    Object.assign(this, {song, bot, silent, density: tiles, combo: 0, maxCombo: 0, score: 0, count: {Perfect:0, Great:0, Good:0, Miss:0}, stars: 0, crowns: 0, parts: [], floats: [], flash: [0,0,0,0], pop: null, safeUntil: 0, hurt: 0});
     this.step = 60 / (song.bpm * speed) / 4;
-    this.chart = Chart.build(song, tiles, this.step);
+    this.chart = Chart.build(song, tiles, speed);
     this.len = this.chart.len; this.lead = song.bar === 6 ? 12 : 16;
     this.lives = this.maxLives = LIVES[tiles];
     this.starts = [0]; for (let k = 0; k < LAPS; k++) this.starts.push(this.starts[k] + this.len * this.step / LAP_UP ** k);
@@ -49,9 +49,30 @@ class Run {
     for (let k = 0; k < LAPS; k++) { const o = k*this.len;
       const evs = [...this.chart.ev.map(e => ({...e, s: e.s + o})), ...this.chart.ghosts.map(n => ({s: n.s + o, i: song.lead, m: n.m, d: n.d, v: .42, lead: 1}))].sort((a, b) => a.s - b.s);
       for (const e of evs) this.back.push(e); }
-    this.look = [2.1, 1.7, 1.4, 1.15][tiles] / Math.sqrt(speed);      // seconds a tile takes to reach the line
-    this.late = this.look * .36;                                       // …and to leave the bottom of the screen after it
+    this.look = Chart.look(tiles, speed); this.tall = Chart.height(tiles, speed);
+    this.late = this.look * (1 - LINE + this.tall * .5) / LINE;          // seconds after the line until a tile has left the screen
+    this.special(); this.feverEnd = -1;
     this.first = 0; this.sched = 0; this.botI = 0; this.t = -this.lead * this.step; this.on = false;
+  }
+  /* bonus tiles, placed differently in every round: gold = points, rainbow = double points for a while, heart = a life back */
+  special() {
+    let seed = 99; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    for (let k = 0; k < LAPS; k++) {
+      const free = this.tiles.filter(n => n.s >= k*this.len && n.s < (k+1)*this.len && !n.hold && !n.pair), N = free.length;
+      const put = (i, kind) => { while (i < N && free[i].kind) i++; if (free[i]) free[i].kind = kind; };
+      put(Math.floor(N*(.18 + rnd()*.1)), 'rainbow'); put(Math.floor(N*(.62 + rnd()*.1)), 'rainbow'); put(Math.floor(N*(.42 + rnd()*.12)), 'heart');
+      for (let i = 4 + Math.floor(rnd()*4); i < N; i += 7 + Math.floor(rnd()*7)) put(i, 'gold');
+    }
+  }
+  get tier() { return Math.min(3, Math.floor(this.combo / 25)); }         // streak level: 1×, 2×, 3×, 4× points
+  get fever() { return this.t < this.feverEnd; }
+  bonus(n) {
+    const plus = n.kind === 'gold' ? 20 : n.kind === 'rainbow' ? 10 : this.lives < this.maxLives && !set.safe ? 0 : 15; let label = '+' + plus * (this.fever ? 2 : 1);
+    this.score += plus * (this.fever ? 2 : 1);
+    if (n.kind === 'heart' && !plus) { this.lives++; label = '+1 heart'; }
+    if (n.kind === 'rainbow') { this.feverEnd = this.t + FEVER; this.say('Rainbow! Double points', this.t); }
+    this.floats.push({text: label, l: n.l + .5, y: clamp(LINE + (this.pos - n.s) * this.step / this.look * LINE, .2, .92), t: this.t, kind: n.kind});
+    if (!this.silent) [12, 19, 24].forEach((up, i) => Synth.play('bell', n.m + up, Synth.ctx.currentTime + i*.06, .5, .28, 1));
   }
   lapOf(s) { return clamp(Math.floor(s / this.len), 0, LAPS - 1); }
   timeOf(s) { if (s < 0) return s * this.step; const k = this.lapOf(s); return this.starts[k] + (s - k*this.len) * this.step / LAP_UP ** k; }
@@ -111,17 +132,18 @@ class Run {
   hit(n, off) {
     this.pos = this.stepAt(this.t); const a = Math.abs(off), word = a < .09 ? 'Perfect' : a < .18 ? 'Great' : 'Good';
     this.count[word]++; this.combo++; this.maxCombo = Math.max(this.maxCombo, this.combo);
-    this.score += {Perfect:3, Great:2, Good:1}[word] * (1 + Math.min(3, Math.floor(this.combo / 25)));
+    this.score += {Perfect:3, Great:2, Good:1}[word] * (1 + this.tier) * (this.fever ? 2 : 1); const up = this.tier;
+    if (up > (this.topTier || 0)) this.say(`${up + 1}× points!`, this.t); this.topTier = up; if (n.kind) this.bonus(n);
     this.pop = {word, t: this.t}; n.state = n.hold ? 2 : 3; n.when = this.t; this.flash[n.l] = 1; this.burst(n.l, n);
     if (!this.silent && !this.auto && !this.bot) n.voice = this.sound(n, this.t0 + n.at);
   }
-  release(n) { if (n.state !== 2) return; if (this.t < n.end - .35) { n.state = 4; n.voice?.stop(0); this.combo = 0; } else { n.state = 3; this.score += 5; } }
+  release(n) { if (n.state !== 2) return; if (this.t < n.end - .35) { n.state = 4; n.voice?.stop(0); this.combo = this.topTier = 0; } else { n.state = 3; this.score += 5; } }
   miss(n) {
-    n.state = 5; n.when = this.t; this.combo = 0; this.count.Miss++; this.pop = {word: 'Miss', t: this.t};
+    n.state = 5; n.when = this.t; this.combo = this.topTier = 0; this.count.Miss++; this.pop = {word: 'Miss', t: this.t};
     if (this.t < this.safeUntil) return; this.safeUntil = this.t + 1; this.hurt = 1; if (!this.silent) Synth.thud();
     if (!set.safe && !this.bot && --this.lives <= 0) this.finish?.(false);
   }
-  burst(l, n) { if (calm) return; const y = Math.min(0, (this.pos - n.s) * this.step / this.look) * LINE / .4; for (let i = 0; i < 9; i++) this.parts.push({l: l + .5 + (Math.random()-.5)*.6, y, vx: (Math.random()-.5)*1.6, vy: -.2 - Math.random()*.7, a: 1, r: 2 + Math.random()*5}); if (this.parts.length > 140) this.parts.splice(0, 40); }
+  burst(l, n) { if (calm) return; const y = Math.min(0, (this.pos - n.s) * this.step / this.look) * LINE / .4; for (let i = 0; i < 9; i++) this.parts.push({l: l + .5 + (Math.random()-.5)*.6, y, vx: (Math.random()-.5)*1.6, vy: -.2 - Math.random()*.7, a: 1, r: 2 + Math.random()*5, c: n.kind || this.fever ? PARTY[i % PARTY.length] : '#fff'}); if (this.parts.length > 140) this.parts.splice(0, 40); }
   end() { this.on = false; clearInterval(this.timer); Synth.hush(); }
 }
 
@@ -142,10 +164,13 @@ function backdrop(k, W, H) {
 const starPath = (g, x, y, r) => { g.beginPath(); for (let i = 0; i < 10; i++) { const q = -Math.PI/2 + i*Math.PI/5, k = i % 2 ? r*.46 : r; g.lineTo(x + Math.cos(q)*k, y + Math.sin(q)*k); } g.closePath(); };
 const crownPath = (g, x, y, r) => { g.beginPath(); [[-1,.75],[-1,-.45],[-.45,.1],[0,-.85],[.45,.1],[1,-.45],[1,.75]].forEach(([a, b]) => g.lineTo(x + a*r, y + b*r)); g.closePath(); };
 const heart = (g, x, y, r) => { g.beginPath(); g.moveTo(x, y + r*.9); g.bezierCurveTo(x - r*1.7, y - r*.2, x - r*.7, y - r*1.3, x, y - r*.35); g.bezierCurveTo(x + r*.7, y - r*1.3, x + r*1.7, y - r*.2, x, y + r*.9); };
-const LINE = .8;
-const geom = (run, H) => { const px = H*LINE / run.look * run.step; return {px, th: clamp(px * run.chart.gap, H*.115, H*.2)}; };
+const LINE = Chart.LINE;
+const geom = (run, H) => { const px = H*LINE / run.look * run.step; return {px, th: H * run.tall}; };
 const tileY = (run, n, H, g) => { const bottom = H*LINE + g.th*.4 + (run.pos - n.s) * g.px; return [bottom - g.th - n.hold*g.px, bottom]; };
 
+const PARTY = ['#ff4d6d','#ff9f1c','#ffe14d','#3ddc84','#35c4ee','#b77bff'];
+const TIER = [['#0b0b13','#0b0b13'],['#4a22c9','#1d0b66'],['#c4168f','#5c0650'],['#ff5a1f','#a3110a']];   // tile colour for each streak level
+const rainbow = (g, y0, y1, shift) => { const f = g.createLinearGradient(0, y0, 0, y1); for (let i = 0; i <= 6; i++) f.addColorStop(i/6, `hsl(${(i*60 + shift) % 360},95%,58%)`); return f; };
 function paint(g, W, H, run, dt, hud, top = 0) {
   const lap = run.lapOf(Math.max(0, run.pos)), lw = W/4, k = geom(run, H), line = H*LINE, u = Math.min(W, H*.62) / 400;
   g.drawImage(backdrop(run.song.pal + lap, W, H), 0, 0);
@@ -154,14 +179,23 @@ function paint(g, W, H, run, dt, hud, top = 0) {
   g.fillStyle = 'rgba(255,255,255,.5)'; for (let l = 1; l < 4; l++) g.fillRect(l*lw - 1*u, 0, 2*u, H);
   g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(0, line - 1.5*u, W, 3*u);
 
+  const spin = calm ? 0 : (run.t + 99) * 150, party = run.fever ? rainbow(g, 0, H, spin) : null, [c0, c1] = TIER[run.tier];
+  if (party) { g.globalAlpha = .28; g.fillStyle = party; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
   for (let i = run.first; i < run.tiles.length; i++) {
     const n = run.tiles[i], [y0, y1] = tileY(run, n, H, k); if (y1 < 0) break; if (y0 > H) continue;
     const x = n.l*lw, h = y1 - y0;
     if (n.state === 0 || n.state === 5) {
-      if (n.hold) { const f = g.createLinearGradient(0, y0, 0, y1); f.addColorStop(0, '#2aa8ff'); f.addColorStop(.75, '#0b2a63'); f.addColorStop(1, '#0a0a12'); g.fillStyle = f; } else g.fillStyle = '#0b0b13';
+      if (n.hold) { const f = g.createLinearGradient(0, y0, 0, y1); f.addColorStop(0, '#2aa8ff'); f.addColorStop(.75, '#0b2a63'); f.addColorStop(1, '#0a0a12'); g.fillStyle = f; }
+      else { const f = n.kind === 'rainbow' ? rainbow(g, y0, y1, spin) : g.createLinearGradient(0, y0, 0, y1);
+        if (n.kind !== 'rainbow') { const [a, b] = n.kind === 'gold' ? ['#fff2a1','#ffab00'] : n.kind === 'heart' ? ['#ff9ac0','#ff2d6f'] : [c0, c1]; f.addColorStop(0, a); f.addColorStop(1, b); }
+        g.fillStyle = f; }
+      if (party && !n.kind) g.fillStyle = party;
       if (n.state === 5) g.fillStyle = '#e8173f';
       g.fillRect(x + u, y0, lw - 2*u, h - 2*u);
       g.fillStyle = 'rgba(255,255,255,.22)'; g.fillRect(x + u, y0, lw - 2*u, 3*u);
+      if (n.state === 0 && (n.kind || party || run.tier)) { g.strokeStyle = '#fff'; g.lineWidth = (n.kind ? 4 : 2)*u; g.strokeRect(x + 3*u, y0 + 2*u, lw - 6*u, h - 5*u); }
+      if (n.kind && n.state === 0) { const cx = x + lw/2, cy = (y0 + y1)/2, r = lw*.26*(calm ? 1 : 1 + .08*Math.sin(run.t*9));
+        (n.kind === 'heart' ? heart : starPath)(g, cx, cy, n.kind === 'heart' ? r*.8 : r); g.lineJoin = 'round'; g.lineWidth = 5*u; g.strokeStyle = 'rgba(40,10,40,.75)'; g.stroke(); g.fillStyle = '#fff'; g.fill(); }
       if (n.hold) { g.fillStyle = 'rgba(255,255,255,.8)'; g.fillRect(x + lw/2 - 1.5*u, y0 + 14*u, 3*u, h - k.th*.6 - 14*u); g.beginPath(); g.arc(x + lw/2, y1 - k.th*.5, lw*.13, 0, 7); g.fill(); }
     } else if (n.hold && n.state !== 5) {                                // held: a bright dome rises up the tile
       g.fillStyle = n.state === 4 ? 'rgba(10,10,25,.35)' : 'rgba(10,30,90,.55)'; g.fillRect(x + u, y0, lw - 2*u, h);
@@ -169,8 +203,9 @@ function paint(g, W, H, run, dt, hud, top = 0) {
       g.beginPath(); g.moveTo(x + u, y1); g.lineTo(x + u, top); g.ellipse(x + lw/2, top, lw/2 - u, Math.min(lw*.3, top - y0 + 1), 0, Math.PI, 0); g.lineTo(x + lw - u, y1); g.fill();
     } else { const a = clamp(1 - (run.t - n.when)*3.2, 0, 1); if (a) { g.fillStyle = `rgba(255,255,255,${a*.75})`; const s = (1-a)*lw*.12; g.fillRect(x + s, y0 + s, lw - 2*s, h - 2*s); } }
   }
-  for (const p of run.parts) { p.l += p.vx*dt; p.y += p.vy*dt; p.vy += 1.5*dt; p.a -= dt*2; if (p.a > 0) { g.fillStyle = `rgba(255,255,255,${p.a})`; g.beginPath(); g.arc(p.l*lw, line + p.y*H*.4, p.r*u, 0, 7); g.fill(); } }
-  run.parts = run.parts.filter(p => p.a > 0);
+  for (const p of run.parts) { p.l += p.vx*dt; p.y += p.vy*dt; p.vy += 1.5*dt; p.a -= dt*2; if (p.a > 0) { g.globalAlpha = p.a; g.fillStyle = p.c; g.beginPath(); g.arc(p.l*lw, line + p.y*H*.4, p.r*u, 0, 7); g.fill(); } }
+  g.globalAlpha = 1; run.parts = run.parts.filter(p => p.a > 0);
+  if (hud && !set.safe && !run.bot && run.lives === 1 && run.maxLives > 1) { const e = g.createLinearGradient(0, 0, W, 0), a = calm ? .5 : .4 + .2*Math.sin(run.t*6); [[0,a],[.16,0],[.84,0],[1,a]].forEach(([p, q]) => e.addColorStop(p, `rgba(232,23,63,${q})`)); g.fillStyle = e; g.fillRect(0, 0, W, H); }   // last heart
   if (run.hurt > .02) { g.fillStyle = `rgba(232,23,63,${run.hurt*.45})`; g.fillRect(0, 0, W, H); run.hurt *= Math.exp(-dt*5); }
   if (!hud) return;
 
@@ -186,8 +221,12 @@ function paint(g, W, H, run, dt, hud, top = 0) {
   if (run.bot) text('Demo', W/2, top + 122*u, 20*u, '#ffe14d');
   else if (!set.safe) for (let i = 0; i < run.maxLives; i++) { heart(g, W/2 + (i - (run.maxLives-1)/2)*24*u, top + 122*u, 9*u); g.fillStyle = i < run.lives ? '#ff3d6e' : 'rgba(0,0,30,.35)'; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1.5*u; g.stroke(); }
   if (run.pop && run.t - run.pop.t < .5) { const a = run.t - run.pop.t, s = calm ? 1 : 1 + .3*Math.exp(-a*18); g.globalAlpha = clamp((.5 - a)*5, 0, 1);
-    text(run.pop.word, W/2, top + 172*u, 36*u*s, {Perfect:'#ffe14d', Great:'#7dffce', Good:'#fff', Miss:'#ff8fa6', Wrong:'#fff'}[run.pop.word]); if (run.combo > 4) text('×' + run.combo, W/2, top + 206*u, 24*u); g.globalAlpha = 1; }
-  if (run.shout && run.t - run.shout.t < 1.6) text(run.shout.text, W/2, H*.42, 34*u, '#ffe14d');
+    text(run.pop.word, W/2, top + 172*u, 36*u*s, {Perfect:'#ffe14d', Great:'#7dffce', Good:'#fff', Miss:'#ff8fa6', Wrong:'#fff'}[run.pop.word]); if (run.combo > 4) text(`${run.combo} in a row`, W/2, top + 206*u, 21*u); g.globalAlpha = 1; }
+  const times = (1 + run.tier) * (run.fever ? 2 : 1); if (times > 1) text(times + '×', W - 34*u, top + 82*u, 30*u, '#ffe14d');
+  if (party) { g.fillStyle = 'rgba(0,0,30,.35)'; g.fillRect(x0, top + 44*u, x1 - x0, 7*u); g.fillStyle = rainbow(g, 0, H, spin*3); g.fillRect(x0, top + 44*u, (x1 - x0) * clamp((run.feverEnd - run.t)/FEVER, 0, 1), 7*u); }
+  run.floats = run.floats.filter(f => run.t - f.t < .9);
+  for (const f of run.floats) { const a = run.t - f.t; g.globalAlpha = clamp((.9 - a)*3, 0, 1); text(f.text, clamp(f.l*lw, 60*u, W - 60*u), f.y*H - (calm ? 0 : a*70*u) , 30*u, f.kind === 'heart' ? '#ffb3cf' : '#ffe14d'); g.globalAlpha = 1; }
+  if (run.shout && run.t - run.shout.t < 1.3) text(run.shout.text, W/2, top + 242*u, 27*u, '#ffe14d');
   if (run.t < 0 && run.on) { const n = Math.ceil(-run.pos / (run.song.bar === 6 ? 6 : 4)); if (n > 0) text(n, W/2, H*.45, 110*u); }
 }
 
@@ -214,7 +253,8 @@ async function prepare() {
   run = new Run(song, {bot}); run.finish = finish; run.pos = run.stepAt(run.t);
   $('rTitle').textContent = song.title; $('rInfo').textContent = info(run); $('start').disabled = true; levels($('rLevels')); panel('ready');
   $('rLevels').hidden = bot;
-  const list = [['r',0],['k',0],['s',0], ...run.back.map(e => [e.i, e.m]), ...run.chart.tiles.map(n => [song.lead, n.m])];
+  const bells = run.tiles.filter(n => n.kind).flatMap(n => [12, 19, 24].map(up => ['bell', n.m + up]));
+  const list = [...bells, ['r',0],['k',0],['s',0], ...run.back.map(e => [e.i, e.m]), ...run.chart.tiles.map(n => [song.lead, n.m])];
   await Synth.load(list, p => { if (my === token) $('start').textContent = p < 1 ? `Tuning ${Math.round(p*100)}%` : 'Start'; });
   if (my === token) { $('start').disabled = false; $('start').textContent = bot ? 'Listen' : 'Start'; $('start').focus({preventScroll: true}); }
 }
@@ -279,7 +319,7 @@ $('offset').oninput = e => { set.offset = +e.target.value; save(); };
 $('safeMode').onchange = e => { set.safe = e.target.checked; save(); };
 $('autoMode').onchange = e => { set.auto = e.target.checked; save(); };
 function list() {
-  for (const kind of ['original','classic']) $(kind).innerHTML = SONGS.filter(s => s.kind === kind).map(s => { const b = best[bestKey(s.id)], st = 60/(s.bpm*set.speed)/4, c = Chart.build(s, set.tiles, st);
+  for (const kind of ['original','classic']) $(kind).innerHTML = SONGS.filter(s => s.kind === kind).map(s => { const b = best[bestKey(s.id)], c = Chart.build(s, set.tiles, set.speed);
     return `<li>${art(s)}<div><h3>${s.title}</h3><p>${s.tag}${s.by ? `<br>${s.by}` : ''}</p><p class="rate"><b>${c.nps.toFixed(1)}</b> tiles a second</p>${marks(b?.stars || 0, b?.crowns || 0)}</div><div class="go"><button type="button" class="play" data-id="${s.id}">Play</button><button type="button" class="hear" data-id="${s.id}" data-demo="1" aria-label="Listen to ${s.title}">Listen</button></div></li>`; }).join('');
 }
 document.querySelector('main').addEventListener('click', e => { const b = e.target.closest('[data-id]'); if (b) open(SONGS.find(s => s.id === b.dataset.id), !!b.dataset.demo); });

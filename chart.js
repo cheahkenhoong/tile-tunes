@@ -75,8 +75,12 @@ const Chart = (() => {
 
   /* density 0..3 → smallest gap between tiles in seconds */
   const GAP = [.5, .25, .165, .105];
+  /* seconds a tile takes to reach the line, and tile height as a share of the screen (LINE = where the line sits) */
+  const LINE = .8, look = (density, speed) => [2.1, 1.7, 1.4, 1.15][density] / Math.sqrt(speed);
+  const height = (density, speed) => 1.5 * Math.max(.115, Math.min(.2, LINE / look(density, speed) * GAP[density]));
 
-  function build(song, density, stepSec) {
+  function build(song, density, speed) {
+    const stepSec = 60 / (song.bpm * speed) / 4, tall = height(density, speed) * look(density, speed) / LINE / stepSec;   // tile height in steps
     const f = flatten(song), gap = GAP[density] / stepSec, half = song.bar === 6 ? 3 : 8, beat = song.bar === 6 ? 3 : 4;
     let seed = 7 + density; for (const ch of song.id) seed = (seed*31 + ch.charCodeAt(0)) >>> 0;
     const rnd = () => (seed = (seed*1664525 + 1013904223) >>> 0) / 4294967296;
@@ -118,7 +122,7 @@ const Chart = (() => {
     }
 
     // 5. lanes follow the tune: up = right, down = left, no quick repeats in one lane
-    const busy = [-9,-9,-9,-9]; let prev = 1, pm = null, ps = -99;
+    const busy = [-9,-9,-9,-9], start = []; let prev = 1, pm = null, ps = -99;
     tiles.forEach(t => {
       let want = prev;
       if (pm !== null && !t.pair) { const dv = t.m - pm; want += dv === 0 ? (rnd() < .5 ? -1 : 1) : Math.sign(dv) * (Math.abs(dv) > 4 ? 2 : 1); }
@@ -128,17 +132,17 @@ const Chart = (() => {
       let best = -1, cost = 99;
       for (let l=0;l<4;l++) {
         if (busy[l] > t.s - .01 || (t.s === ps && l === prev)) continue;
-        const c = Math.abs(l - want) + (near2 && l === prev ? 5 : 0) + rnd()*.3;
+        const c = Math.abs(l - want) + (near2 && l === prev ? 5 : 0) + (t.s + t.hold + tall > f.len + (start[l] ?? 1e9) ? 40 : 0) + rnd()*.3;
         if (c < cost) { cost = c; best = l; }
       }
-      if (best < 0) { t.drop = 1; return; }
-      t.l = best; busy[best] = t.s + t.hold + Math.max(gap, .12/stepSec);
+      if (best < 0 || (cost >= 40 && t.fill)) { t.drop = 1; return; }
+      t.l = best; start[best] ??= t.s; busy[best] = t.s + t.hold + Math.max(gap, tall * 1.06);
       if (!t.pair) { prev = best; pm = t.m; ps = t.s; }
     });
     const out = tiles.filter(t => !t.drop);
     tiles.filter(t => t.drop && !t.fill).forEach(t => ghosts.push(t));
-    return {tiles: out, ghosts: ghosts.sort((a,b)=>a.s-b.s), ev: f.ev, len: f.len, gap, nps: out.length / (f.len * stepSec)};
+    return {tiles: out, ghosts: ghosts.sort((a,b)=>a.s-b.s), ev: f.ev, len: f.len, tall, nps: out.length / (f.len * stepSec)};
   }
-  return {build, flatten, GAP};
+  return {build, flatten, look, height, LINE};
 })();
 globalThis.Chart = Chart;

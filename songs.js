@@ -10,6 +10,12 @@ const SONGS = [
     C:{c:['Am','Em','Am','B7'], m:['C6.8 B5.4 A5.4','B5.8 G5.8','C6.8 D6.4 E6.4','D#6.8 B5.4 r.4'], d:0} },
   order:['A','B'] },
 
+{ id:'caramel', kind:'original', title:'Caramel Moonwalk', tag:'Smooth dance-pop', bpm:112, bar:16, lead:'lead', comp:'funk', bass:'sync', kit:'disco', pal:2,
+  sections:{
+    A:{c:['Dmaj7','C#m7','F#m7','E'], m:['r.2 F#5.2 E5.2 C#5.2 D5.3 E5.3 F#5.2','E5.3 C#5.3 B4.2 G#4.4 r.4','r.2 A4.2 C#5.2 E5.2 F#5.3 E5.3 C#5.2','B4.6 C#5.2 E5.4 r.4'], d:1},
+    B:{c:['F#m','D','A','E','F#m','D','Bm7','C#7'], m:['A5.6 G#5.2 F#5.4 C#5.4','F#5.3 A5.3 F#5.2 D5.8','E5.2 E5.2 A5.4 C#6.6 B5.2','B5.8 G#5.4 E5.4','A5.6 G#5.2 F#5.4 A5.4','D6.3 C#6.3 A5.2 F#5.8','D6.4 C#6.2 B5.2 A5.4 F#5.4','G#5.4 F5.4 G#5.4 B5.4'], d:2} },
+  order:['A','B'] },
+
 { id:'glitter', kind:'original', title:'Glitter Elevator', tag:'Disco pop', bpm:116, bar:16, lead:'lead', comp:'funk', bass:'octave', kit:'disco', pal:1,
   sections:{
     A:{c:['Dm7','G7','Cmaj7','Am7'], m:['A4.2 C5.2 D5.2 F5.2 r.2 D5.2 C5.2 A4.2','B4.2 D5.2 r.2 D5.2 F5.3 E5.3 D5.2','E5.4 r.2 G4.2 C5.2 D5.2 E5.2 G5.2','E5.2 D5.2 C5.2 A4.2 C5.4 r.4'], d:1},

@@ -50,6 +50,7 @@ class Run {
       const evs = [...this.chart.ev.map(e => ({...e, s: e.s + o})), ...this.chart.ghosts.map(n => ({s: n.s + o, i: song.lead, m: n.m, d: n.d, v: .42, lead: 1}))].sort((a, b) => a.s - b.s);
       for (const e of evs) this.back.push(e); }
     this.look = [2.1, 1.7, 1.4, 1.15][tiles] / Math.sqrt(speed);      // seconds a tile takes to reach the line
+    this.late = this.look * .36;                                       // …and to leave the bottom of the screen after it
     this.first = 0; this.sched = 0; this.botI = 0; this.t = -this.lead * this.step; this.on = false;
   }
   lapOf(s) { return clamp(Math.floor(s / this.len), 0, LAPS - 1); }
@@ -79,7 +80,7 @@ class Run {
       this.est = Math.abs(off) > .06 ? raw : this.est + off * .08; this.t = this.est - this.t0 - this.lat - set.offset / 1000; }
     const t = this.t; this.pos = this.stepAt(t);
     for (let i = this.first; i < this.tiles.length; i++) { const n = this.tiles[i]; if (n.at > t + .02) break;
-      if (n.state === 0) { if (this.bot && t >= n.at) this.hit(n, 0); else if (t > n.at + .19) this.miss(n); }
+      if (n.state === 0) { if (this.bot && t >= n.at) this.hit(n, 0); else if (t > n.at + this.late) this.miss(n); }
       if (n.state === 2) { n.fill01 = clamp((t - n.at) / (n.end - n.at), 0, 1); this.score += dt * 12; if (t >= n.end) { n.state = 3; this.score += 5; this.burst(n.l, n); } } }
     while (this.first < this.tiles.length && this.tiles[this.first].end < t - 2) this.first++;
     const lap = this.pos / this.len, stars = clamp(Math.floor(lap * 3), 0, 3), crowns = clamp(Math.floor(lap) - 1, 0, 3);
@@ -88,32 +89,39 @@ class Run {
     if (this.pos >= this.len * LAPS + 4) this.finish?.(true);
   }
   say(big, t) { this.shout = {text: big, t}; }
-  press(lane, inTile) {                                                 // inTile(n): finger is on the tile itself
-    this.flash[lane] = 1; const t = this.t;
-    for (let i = this.first; i < this.tiles.length; i++) { const n = this.tiles[i]; if (n.at > t + .5) break;
-      if (n.l !== lane || n.state) continue;
-      const off = t - n.at; if (off > -.2 || (off > -.4 && inTile(n))) { this.hit(n, off); return n; } break; }
-    if (t <= 0) return;                                                 // the count-in is free
-    /* not a wrong tap: finger on any tile, a tile about to arrive in this lane, or a bounce on one just played */
-    for (let i = this.first; i < this.tiles.length; i++) { const n = this.tiles[i]; if (n.at > t + this.look * 1.3) break;
-      if (n.l === lane && (inTile(n) || (n.state === 0 && n.at < t + .45) || n.state === 2 || (n.state > 2 && t - Math.max(n.when, n.end) < .25))) return; }
+  /* touch = {x, y, W, H} in pixels, or null for a key press.
+     Any tile you can see can be played by touching it, with a margin around it for fingertips. */
+  press(lane, touch) {
+    const t = this.t, k = touch && geom(this, touch.H), lw = touch && touch.W/4, mx = lw*.3, my = touch && Math.max(k.th*.6, 34);
+    let pick = null, near = 1e9, close = false;
+    for (let i = this.first; i < this.tiles.length; i++) { const n = this.tiles[i]; if (n.at > t + this.look * 1.5) break;
+      let gap = 1e9;                                                     // 0 = finger on the tile, else distance to it
+      if (touch) { const [y0, y1] = tileY(this, n, touch.H, k), dx = Math.max(n.l*lw - touch.x, touch.x - (n.l+1)*lw, 0), dy = Math.max(y0 - touch.y, touch.y - y1, 0);
+        if (dx <= mx && dy <= my) gap = dx + dy; }
+      const inLane = n.l === lane && n.at < t + .45;                       // or simply the right lane at about the right time
+      if (n.state === 0) { const d = gap < 1e9 ? gap : inLane ? 1e6 + n.at : 1e9; if (d < near) { near = d; pick = n; } }
+      else if (gap < 1e9 || (n.l === lane && (n.state === 2 || (n.state > 2 && t - Math.max(n.when, n.end) < .35)))) close = true;   // a bounce on a tile already played
+    }
+    this.flash[pick ? pick.l : lane] = 1;
+    if (pick) { this.hit(pick, t - pick.at); return pick; }
+    if (t <= 0 || close) return;                                         // the count-in and bounces are free
     this.combo = 0; this.wrong = {lane, t}; this.pop = {word: 'Wrong', t}; if (!this.silent) Synth.thud();
     if (!set.safe) { this.lost = 'Wrong tap'; this.finish?.(false); }
   }
   hit(n, off) {
-    const a = Math.abs(off), word = a < .07 ? 'Perfect' : a < .13 ? 'Great' : 'Good';
+    this.pos = this.stepAt(this.t); const a = Math.abs(off), word = a < .09 ? 'Perfect' : a < .18 ? 'Great' : 'Good';
     this.count[word]++; this.combo++; this.maxCombo = Math.max(this.maxCombo, this.combo);
     this.score += {Perfect:3, Great:2, Good:1}[word] * (1 + Math.min(3, Math.floor(this.combo / 25)));
     this.pop = {word, t: this.t}; n.state = n.hold ? 2 : 3; n.when = this.t; this.flash[n.l] = 1; this.burst(n.l, n);
     if (!this.silent && !this.auto && !this.bot) n.voice = this.sound(n, this.t0 + n.at);
   }
-  release(n) { if (n.state !== 2) return; if (this.t < n.end - .2) { n.state = 4; n.voice?.stop(0); this.combo = 0; } else { n.state = 3; this.score += 5; } }
+  release(n) { if (n.state !== 2) return; if (this.t < n.end - .35) { n.state = 4; n.voice?.stop(0); this.combo = 0; } else { n.state = 3; this.score += 5; } }
   miss(n) {
     n.state = 5; n.when = this.t; this.combo = 0; this.count.Miss++; this.pop = {word: 'Miss', t: this.t};
     if (this.t < this.safeUntil) return; this.safeUntil = this.t + 1; this.hurt = 1; if (!this.silent) Synth.thud();
     if (!set.safe && !this.bot && --this.lives <= 0) this.finish?.(false);
   }
-  burst(l) { if (calm) return; for (let i = 0; i < 9; i++) this.parts.push({l: l + .5 + (Math.random()-.5)*.6, y: 0, vx: (Math.random()-.5)*1.6, vy: -.2 - Math.random()*.7, a: 1, r: 2 + Math.random()*5}); if (this.parts.length > 140) this.parts.splice(0, 40); }
+  burst(l, n) { if (calm) return; const y = Math.min(0, (this.pos - n.s) * this.step / this.look) * LINE / .4; for (let i = 0; i < 9; i++) this.parts.push({l: l + .5 + (Math.random()-.5)*.6, y, vx: (Math.random()-.5)*1.6, vy: -.2 - Math.random()*.7, a: 1, r: 2 + Math.random()*5}); if (this.parts.length > 140) this.parts.splice(0, 40); }
   end() { this.on = false; clearInterval(this.timer); Synth.hush(); }
 }
 
@@ -239,8 +247,8 @@ const fingers = new Map();
 const letGo = () => { fingers.forEach(n => n && run?.release(n)); fingers.clear(); };
 stage.addEventListener('pointerdown', e => {
   e.preventDefault(); if (!run?.on || paused || run.bot) return;
-  const r = stage.getBoundingClientRect(), lane = clamp(Math.floor((e.clientX - r.left) / r.width * 4), 0, 3), y = e.clientY - r.top, k = geom(run, r.height);
-  fingers.set(e.pointerId, run.press(lane, n => { const [a, b] = tileY(run, n, r.height, k); return y > a - 10 && y < b + 10; }));
+  const r = stage.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  fingers.set(e.pointerId, run.press(clamp(Math.floor(x / r.width * 4), 0, 3), {x, y, W: r.width, H: r.height}));
 });
 const up = id => { const n = fingers.get(id); fingers.delete(id); if (n) run?.release(n); };
 ['pointerup','pointercancel'].forEach(t => addEventListener(t, e => up(e.pointerId)));
@@ -249,7 +257,7 @@ stage.addEventListener('touchstart', e => e.preventDefault(), {passive: false});
 const KEYS = {KeyD:0, KeyF:1, KeyJ:2, KeyK:3, Digit1:0, Digit2:1, Digit3:2, Digit4:3};
 addEventListener('keydown', e => { if (!run) return;
   if (e.code === 'Escape' || (e.code === 'Space' && run.on && !paused)) { e.preventDefault(); return paused ? $('resume').click() : run.on ? pause() : quit(); }
-  if (e.code in KEYS && !e.repeat && run.on && !paused && !run.bot) fingers.set(e.code, run.press(KEYS[e.code], () => false)); });
+  if (e.code in KEYS && !e.repeat && run.on && !paused && !run.bot) fingers.set(e.code, run.press(KEYS[e.code], null)); });
 addEventListener('keyup', e => up(e.code));
 
 /* ---------- menu ---------- */

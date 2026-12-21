@@ -2,14 +2,15 @@
 const $ = id => document.getElementById(id), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const LEVELS = [
   {name:'Easy', speed:.85, tiles:0}, {name:'Normal', speed:1, tiles:1},
-  {name:'Hard', speed:1.12, tiles:2}, {name:'Extreme', speed:1.25, tiles:3}];
-const TILE_WORDS = ['Few','Some','Many','Loads'], LIVES = [5, 4, 3, 2], LAPS = 4, LAP_UP = 1.08, FEVER = 7;
+  {name:'Hard', speed:1.2, tiles:1}, {name:'Extreme', speed:1.4, tiles:1}];
+const TILE_WORDS = ['Fewest','Few','Some','Many'], LIVES = 3, LAPS = 4, LAP_UP = 1.08, FEVER = 7;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* ---------- saved settings and records ---------- */
 const store = {get(k, d) { try { return JSON.parse(localStorage.getItem('tiletunes-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('tiletunes-' + k, JSON.stringify(v)); } catch {} }};
 const set = Object.assign({speed:1, tiles:1, safe:false, auto:false, offset:0}, store.get('settings', {}));
-let best = store.get('best', {});
+if (set.v !== 2) { const i = [.85, 1, 1.12, 1.25].indexOf(set.speed); Object.assign(set, {v: 2, tiles: 1}, LEVELS[i] && {speed: LEVELS[i].speed, tiles: LEVELS[i].tiles}); }   // settings from before levels changed
+let best = store.get('best2', {});
 const levelOf = () => LEVELS.findIndex(l => l.speed === set.speed && l.tiles === set.tiles);
 const levelName = () => LEVELS[levelOf()]?.name ?? 'Custom';
 const bestKey = id => id + ':' + (levelOf() < 0 ? `c${set.speed}-${set.tiles}` : levelOf());
@@ -40,17 +41,17 @@ class Run {
     this.step = 60 / (song.bpm * speed) / 4;
     this.chart = Chart.build(song, tiles, speed);
     this.len = this.chart.len; this.lead = song.bar === 6 ? 12 : 16;
-    this.lives = this.maxLives = LIVES[tiles];
+    this.lives = this.maxLives = LIVES;
     this.starts = [0]; for (let k = 0; k < LAPS; k++) this.starts.push(this.starts[k] + this.len * this.step / LAP_UP ** k);
     this.tiles = [];
     for (let k = 0; k < LAPS; k++) for (const t of this.chart.tiles) this.tiles.push({...t, s: t.s + k*this.len, state: 0, fill01: 0});
-    this.tiles.forEach(t => { t.at = this.timeOf(t.s); t.end = this.timeOf(t.s + t.hold); });
+    this.tiles.forEach(t => { t.at = this.timeOf(t.s); t.end = this.timeOf(t.s + t.hold + (t.hold && this.chart.tall)); });
     this.back = [];
     for (let k = 0; k < LAPS; k++) { const o = k*this.len;
-      const evs = [...this.chart.ev.map(e => ({...e, s: e.s + o})), ...this.chart.ghosts.map(n => ({s: n.s + o, i: song.lead, m: n.m, d: n.d, v: .42, lead: 1}))].sort((a, b) => a.s - b.s);
+      const evs = [...this.chart.ev.map(e => ({...e, s: e.s + o})), ...this.chart.ghosts.map(n => ({s: n.s + o, i: song.lead, m: n.m, d: n.d, v: .6, lead: 1}))].sort((a, b) => a.s - b.s);
       for (const e of evs) this.back.push(e); }
-    this.look = Chart.look(tiles, speed); this.tall = Chart.height(tiles, speed);
-    this.late = this.look * (1 - LINE + this.tall * .5) / LINE;          // seconds after the line until a tile has left the screen
+    this.look = Chart.look(speed); this.tall = Chart.height(speed);
+    this.late = this.look * (1 - LINE + this.tall * .6) / LINE;          // seconds after the line until a tile has left the screen
     this.special(); this.feverEnd = -Infinity;
     this.first = 0; this.sched = 0; this.botI = 0; this.t = -this.lead * this.step; this.on = false;
   }
@@ -60,11 +61,11 @@ class Run {
     for (let k = 0; k < LAPS; k++) {
       const free = this.tiles.filter(n => n.s >= k*this.len && n.s < (k+1)*this.len && !n.hold && !n.pair), N = free.length;
       const put = (i, kind) => { while (i < N && free[i].kind) i++; if (free[i]) free[i].kind = kind; };
-      put(Math.floor(N*(.18 + rnd()*.1)), 'rainbow'); put(Math.floor(N*(.62 + rnd()*.1)), 'rainbow'); put(Math.floor(N*(.42 + rnd()*.12)), 'heart');
-      for (let i = 4 + Math.floor(rnd()*4); i < N; i += 7 + Math.floor(rnd()*7)) put(i, 'gold');
+      put(Math.floor(N*(.2 + rnd()*.2)), 'rainbow'); put(Math.floor(N*(.55 + rnd()*.2)), 'heart');
+      for (let i = 2 + Math.floor(rnd()*3); i < N; i += 5 + Math.floor(rnd()*4)) put(i, 'gold');
     }
   }
-  get tier() { return Math.min(3, Math.floor(this.combo / 25)); }         // streak level: 1×, 2×, 3×, 4× points
+  get tier() { return Math.min(3, Math.floor(this.combo / 15)); }         // streak level: 1×, 2×, 3×, 4× points
   get fever() { return this.t < this.feverEnd; }
   bonus(n) {
     const plus = n.kind === 'gold' ? 20 : n.kind === 'rainbow' ? 10 : this.lives < this.maxLives && !set.safe ? 0 : 15; let label = '+' + plus * (this.fever ? 2 : 1);
@@ -100,12 +101,16 @@ class Run {
       this.est += (now - this.last) / 1000; this.last = now; const off = raw - this.est;
       this.est = Math.abs(off) > .06 ? raw : this.est + off * .08; this.t = this.est - this.t0 - this.lat - set.offset / 1000; }
     const t = this.t; this.pos = this.stepAt(t);
-    for (let i = this.first; i < this.tiles.length; i++) { const n = this.tiles[i]; if (n.at > t + .02) break;
-      if (n.state === 0) { if (this.bot && t >= n.at) this.hit(n, 0); else if (t > n.at + this.late) this.miss(n); }
-      if (n.state === 2 && n.to != null && n.touch && t < n.end) {              // the finger must slide along with a leaning tile
+    const unit = geom(this, 1);
+    for (let i = this.first; i < this.tiles.length; i++) { const n = this.tiles[i]; if (n.at > t + this.look * 1.5) break;
+      if (n.state === 0) { if (this.bot && t >= n.at) this.hit(n, 0); else if (t > this.late + (n.hold ? n.end - this.look*this.tall/LINE : n.at)) this.miss(n); }
+      if (n.state === 2 && n.to != null && n.touch) {              // the finger must slide along with a leaning tile
         const f = n.touch, [y0, y1] = tileY(this, n, f.H, geom(this, f.H)); n.away = Math.abs(f.x / (f.W/4) - .5 - tileX(n, f.y, y0, y1)); n.off = n.away > .95 ? n.off + dt : 0;
         if (n.off > .15) { this.drop(n); this.pop = {word: 'Slide!', t}; } }
-      if (n.state === 2) { n.fill01 = clamp((t - n.at) / (n.end - n.at), 0, 1); { const p = t > n.at ? dt * 12 * (this.fever ? 2 : 1) : 0; this.score += p; n.got = (n.got || 0) + p; } if (t >= n.end) { n.state = 3; const slid = n.to != null && n.touch && n.away < .5;          // standing still is fine, sliding along pays extra
+      if (n.state === 2) {                                                // a hold fills up to the finger and is done when the tile's far end gets there
+        const [y0, y1] = tileY(this, n, 1, unit), f = clamp((n.cy - y1) / (y0 - y1), 0, 1); n.from ??= f;
+        { const p = Math.max(0, f - n.from) * 12 * (n.end - n.at) * (this.fever ? 2 : 1); n.from = Math.max(f, n.from); this.score += p; n.got = (n.got || 0) + p; } n.fill01 = f;
+        if (f >= 1) { n.state = 3; const slid = n.to != null && n.touch && n.away < .5;          // standing still is fine, sliding along pays extra
         this.finishHold(n, slid ? 10 : 5, slid ? 'Slide ' : ''); this.burst(n.to ?? n.l, n); } } }
     while (this.first < this.tiles.length && this.tiles[this.first].end < t - 2) this.first++;
     /* six marks along the way: three stars in round one, then a crown per round. Each needs half the tiles since the last mark */
@@ -117,23 +122,23 @@ class Run {
   }
   say(big, t) { this.shout = {text: big, t}; }
   /* touch = {x, y, W, H} in pixels, or null for a key press.
-     Any tile you can see can be played by touching it, with a margin around it for fingertips. */
+     Any tile you can see can be played by touching it, with a thin margin for fingertips. Everywhere else is a wrong tap. */
   press(lane, touch) {
-    const t = this.t, k = touch && geom(this, touch.H), lw = touch && touch.W/4, mx = lw*.3, my = touch && Math.max(k.th*.6, 34);
+    const t = this.t, k = touch && geom(this, touch.H), lw = touch && touch.W/4, mx = lw*.1, below = 14, above = touch && 14 + touch.H * LINE / this.look * .06;   // tiles keep falling while a finger lands, so allow more above them
     let pick = null, near = 1e9, close = false;
     for (let i = this.first; i < this.tiles.length; i++) { const n = this.tiles[i]; if (n.at > t + this.look * 1.5) break;
       let gap = 1e9;                                                     // 0 = finger on the tile, else distance to it
-      if (touch) { const [y0, y1] = tileY(this, n, touch.H, k), tx = tileX(n, touch.y, y0, y1), dx = Math.max(tx*lw - touch.x, touch.x - (tx+1)*lw, 0), dy = Math.max(y0 - touch.y, touch.y - y1, 0);
-        if (dx <= mx && dy <= my) gap = dx + dy; }
-      const inLane = n.l === lane && n.at < t + .45;                       // or simply the right lane at about the right time
+      if (touch) { const [y0, y1] = tileY(this, n, touch.H, k), tx = tileX(n, touch.y, y0, y1), dx = Math.max(tx*lw - touch.x, touch.x - (tx+1)*lw, 0), dy = Math.max((y0 - touch.y) * below / above, touch.y - y1, 0);
+        if (dx <= mx && dy <= below) gap = dx + dy; }
+      const inLane = !touch && n.l === lane && n.at < t + .45;             // keys have no position: the right lane at about the right time
       if (n.state === 0) { const d = gap < 1e9 ? gap : inLane ? 1e6 + n.at : 1e9; if (d < near) { near = d; pick = n; } }
-      else if (gap < 1e9 || (n.l === lane && (n.state === 2 || (n.state > 2 && t - Math.max(n.when, n.end) < .35)))) close = true;   // a bounce on a tile already played
+      else if (n.state !== 5 && (n.hold ? gap === 0 || (!touch && n.l === lane && t < n.end + .2) : t - n.when < .2 && (gap < 1e9 || (!touch && n.l === lane)))) close = true;   // a finger bouncing on a tile just played, or back on a long one
     }
     this.flash[pick ? pick.l : lane] = 1;
-    if (pick) { pick.touch = touch; pick.off = 0; this.hit(pick, t - pick.at); return pick; }
+    if (pick) { pick.touch = touch; pick.off = 0; pick.cy = touch ? clamp(touch.y / touch.H, .1, .95) : LINE; this.hit(pick, t - pick.at); return pick; }
     if (t <= 0 || close) return;                                         // the count-in and bounces are free
     this.combo = this.topTier = 0; this.wrong = {lane, t}; this.pop = {word: 'Wrong', t}; if (!this.silent) Synth.thud();
-    if (set.safe || t < this.safeUntil) return; this.safeUntil = t + .6;   // one slip with two fingers costs one heart
+    if (set.safe || t < this.safeUntil) return; this.safeUntil = t + .15;   // one slip with two fingers costs one heart
     this.hurt = 1; if (--this.lives <= 0) this.finish?.(false);
   }
   hit(n, off) {
@@ -141,11 +146,11 @@ class Run {
     this.count[word]++; this.combo++; this.maxCombo = Math.max(this.maxCombo, this.combo);
     this.score += {Perfect:3, Great:2, Good:1}[word] * (1 + this.tier) * (this.fever ? 2 : 1); const up = this.tier;
     if (up > (this.topTier || 0)) this.say(`${up + 1}× points!`, this.t); this.topTier = up; if (n.kind) this.bonus(n);
-    this.pop = {word, t: this.t}; n.state = n.hold ? 2 : 3; n.when = this.t; this.flash[n.l] = 1; this.burst(n.l, n);
+    this.pop = {word, t: this.t}; n.state = n.hold ? 2 : 3; n.cy ??= LINE; n.from = null; n.when = this.t; this.flash[n.l] = 1; this.burst(n.l, n);
     if (!this.silent && !this.auto && !this.bot) n.voice = this.sound(n, this.t0 + n.at);
   }
   /* letting go early costs nothing: a hold simply earns points for as long as it was held, plus a bonus at the end */
-  release(n) { if (n.state !== 2) return; if (this.t >= n.end - .35) { n.state = 3; this.finishHold(n, 5, ''); } else this.drop(n); }
+  release(n) { if (n.state !== 2) return; if (n.fill01 > .9) { n.state = 3; this.finishHold(n, 5, ''); } else this.drop(n); }
   drop(n) { n.state = 4; n.voice?.stop(0); this.finishHold(n, 0, ''); }
   finishHold(n, extra, word) {
     extra *= this.fever ? 2 : 1; this.score += extra; const got = Math.round((n.got || 0) + extra);
@@ -189,7 +194,7 @@ function slide(g, run, n, y0, y1, lw, th, u, party) {
   const f = g.createLinearGradient(0, y0, 0, y1); f.addColorStop(0, '#c026b8'); f.addColorStop(1, '#5b35e0');
   g.globalAlpha = n.state === 0 ? 1 : n.state === 2 ? .75 : .3; g.fillStyle = party && n.state === 0 ? party : f; g.fill(); g.globalAlpha = 1;
   g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 2*u; if (n.state === 0) g.stroke();
-  if (n.state === 2 || n.state === 3) { const top = Math.max(y0, y1 - th - n.fill01*(y1 - y0 - th)); slab(top, y1); g.fillStyle = n.state === 2 ? 'rgba(255,214,255,.85)' : 'rgba(255,214,255,.35)'; g.fill();
+  if (n.state === 2 || n.state === 3) { const top = Math.max(y0, y1 - n.fill01*(y1 - y0)); slab(top, y1); g.fillStyle = n.state === 2 ? 'rgba(255,214,255,.85)' : 'rgba(255,214,255,.35)'; g.fill();
     if (n.state === 2) { g.beginPath(); g.ellipse(X(top) + lw/2, top, lw*.42, lw*.2, 0, 0, 7); g.fillStyle = '#fff'; g.fill(); } }
   if (n.state > 2) return;
   const mid = y => X(y) + lw/2, a = y0 + 16*u, b = y1 - th*.45; g.strokeStyle = g.fillStyle = '#fff'; g.lineWidth = 3*u; g.lineCap = 'round'; g.lineJoin = 'round';
@@ -229,7 +234,7 @@ function paint(g, W, H, run, dt, hud, top = 0) {
       if (n.hold) { g.fillStyle = 'rgba(255,255,255,.8)'; g.fillRect(x + lw/2 - 1.5*u, y0 + 14*u, 3*u, h - k.th*.6 - 14*u); g.beginPath(); g.arc(x + lw/2, y1 - k.th*.5, lw*.13, 0, 7); g.fill(); }
     } else if (n.hold && n.state !== 5) {                                // held: a bright dome rises up the tile
       g.fillStyle = n.state === 4 ? 'rgba(10,10,25,.35)' : 'rgba(10,30,90,.55)'; g.fillRect(x + u, y0, lw - 2*u, h);
-      const top = Math.max(y0 + lw*.3, y1 - k.th - n.fill01*(h - k.th)); g.fillStyle = n.state === 4 ? 'rgba(255,255,255,.25)' : 'rgba(150,235,255,.9)';
+      const top = Math.max(y0 + lw*.3, y1 - n.fill01*h); g.fillStyle = n.state === 4 ? 'rgba(255,255,255,.25)' : 'rgba(150,235,255,.9)';
       g.beginPath(); g.moveTo(x + u, y1); g.lineTo(x + u, top); g.ellipse(x + lw/2, top, lw/2 - u, Math.min(lw*.3, top - y0 + 1), 0, Math.PI, 0); g.lineTo(x + lw - u, y1); g.fill();
     } else { const a = clamp(1 - (run.t - n.when)*3.2, 0, 1); if (a) { g.fillStyle = `rgba(255,255,255,${a*.75})`; const s = (1-a)*lw*.12; g.fillRect(x + s, y0 + s, lw - 2*s, h - 2*s); } }
   }
@@ -263,7 +268,7 @@ function paint(g, W, H, run, dt, hud, top = 0) {
 /* ---------- canvases ---------- */
 function fit(c) { const d = Math.min(devicePixelRatio || 1, 2), r = c.getBoundingClientRect(), w = Math.round(r.width*d), h = Math.round(r.height*d); if (w && (c.width !== w || c.height !== h)) { c.width = w; c.height = h; } return c.getContext('2d', {alpha: false}); }
 const stage = $('stage'), show = $('show'); let run = null, demo = null, paused = false, last = 0, safeTop = 0;
-const newDemo = () => { demo = new Run(SONGS[0], {bot: true, silent: true, speed: 1, tiles: 2}); demo.t = 5; };
+const newDemo = () => { demo = new Run(SONGS[0], {bot: true, silent: true, speed: 1, tiles: 1}); demo.t = 5; };
 newDemo();
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
@@ -304,7 +309,7 @@ function finish(won) {
   const record = !r.bot && !set.safe && score > (old?.score || 0);
   if (record) best[key] = {score, stars: Math.max(r.stars, old?.stars || 0), crowns: Math.max(r.crowns, old?.crowns || 0)};
   else if (!r.bot && !set.safe && old) best[key] = {...old, stars: Math.max(r.stars, old.stars), crowns: Math.max(r.crowns, old.crowns)};
-  store.set('best', best);
+  store.set('best2', best);
   $('dTitle').textContent = won ? 'All rounds cleared' : r.stars === 3 ? 'Song finished' : r.stars ? 'So close' : 'Out of hearts';
   $('dMarks').innerHTML = marks(r.stars, r.crowns); $('dScore').textContent = score.toLocaleString();
   $('dBest').textContent = r.bot ? 'That was the demo. Your turn.' : set.safe ? 'Practice mode: scores are not saved' : record ? 'New best score' : `Best ${(old?.score || 0).toLocaleString()}`;
@@ -390,7 +395,7 @@ function save() { store.set('settings', set); sync(); }
 function sync() {
   levels($('mLevels')); $('speed').value = set.speed; $('tiles').value = set.tiles; $('offset').value = set.offset; $('safeMode').checked = set.safe; $('autoMode').checked = set.auto;
   $('speedOut').textContent = set.speed.toFixed(2) + '×'; $('tilesOut').textContent = TILE_WORDS[set.tiles]; $('offsetOut').textContent = (set.offset > 0 ? '+' : '') + set.offset + ' ms';
-  $('levelNote').textContent = `${levelName()}: ${set.safe ? 'unlimited hearts' : LIVES[set.tiles] + ' hearts. Only a tap outside the tiles costs a heart'}`; list();
+  $('levelNote').textContent = `${levelName()}: ${set.safe ? 'unlimited hearts' : LIVES + ' hearts. Only a tap outside the tiles costs a heart'}`; list();
 }
 $('speed').oninput = e => { set.speed = +e.target.value; save(); };
 $('tiles').oninput = e => { set.tiles = +e.target.value; save(); };

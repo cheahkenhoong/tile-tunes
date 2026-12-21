@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tile Tunes</title>
+<meta name="claude:search" content="Tile Tunes is a four-lane rhythm game like Magic Tiles and Piano Tiles. Black tiles fall in time with the music; the player taps them and holds the long blue ones, and tapping outside a tile ends the game. It has thirteen songs, seven original pop, disco, phonk and piano tracks plus six public-domain classics, four difficulty levels, and sliders for speed and number of tiles. Bright yellow menu, colourful playing field.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Rubik:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light;--sun:#ffd02e;--ink:#14121a;--pink:#e0245e;--card:#fff;--display:"Lilita One","Arial Black",sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--sun);color:var(--ink);font:16px/1.45 Rubik,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+.playing,.playing body{overflow:hidden;overscroll-behavior:none}
+h1,h2,h3{font-family:var(--display);font-weight:400;line-height:1.05;margin:0}
+p{margin:0}button,input{font:inherit;color:inherit}button{cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--pink);outline-offset:3px}
+[hidden]{display:none!important}
+header{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);min-height:min(520px,72vh);background:var(--ink);color:#fff}
+header>div{padding:max(28px,env(safe-area-inset-top)) clamp(16px,5vw,64px) 28px max(16px,5vw,env(safe-area-inset-left));display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:16px}
+h1{font-size:clamp(44px,9vw,84px);color:var(--sun)}
+header p{max-width:34ch;font-size:17px}
+#show{width:100%;height:100%;display:block;min-height:300px;position:relative}
+header figure{margin:0;position:relative;overflow:hidden}header figure canvas{position:absolute;inset:0}
+.big{background:var(--pink);color:#fff;border:0;border-radius:14px;padding:14px 26px;font:22px var(--display);box-shadow:0 5px 0 #8d0f36;min-height:44px}
+.big:active{transform:translateY(4px);box-shadow:0 1px 0 #8d0f36}.big:disabled{background:#6b6472;box-shadow:none}
+main{padding:32px max(16px,5vw,env(safe-area-inset-right)) max(40px,env(safe-area-inset-bottom));max-width:1240px;margin:auto}
+h2{font-size:30px;margin:36px 0 14px}
+section h2{margin-top:0}section+section{margin-top:32px}summary{min-height:44px;padding:12px 0;font-weight:500;cursor:pointer}
+.levels{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;background:#fff;border-radius:14px;padding:5px;color:var(--ink)}
+.levels button{border:0;background:none;border-radius:10px;min-height:48px;padding:0 2px;font:clamp(16px,4.4vw,19px) var(--display)}
+.levels button[aria-pressed=true]{background:var(--ink);color:var(--sun)}
+.dials{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:18px 36px;margin-top:8px}
+.dials label{display:grid;grid-template-columns:1fr auto;font-weight:500}output{font-weight:700}
+input[type=range]{grid-column:1/-1;width:100%;height:44px;margin:0;accent-color:var(--ink)}
+.dials .tick{grid-template-columns:24px 1fr;gap:12px;align-items:center;min-height:44px;font-weight:400}.tick input{width:24px;height:24px;margin:0;accent-color:var(--ink)}
+ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,350px),1fr));gap:14px}
+li{background:var(--card);border-radius:16px;display:grid;grid-template-columns:96px minmax(0,1fr) auto;gap:14px;align-items:center;overflow:hidden;padding-right:12px;min-height:124px}
+li>svg{width:96px;height:100%;object-fit:cover;align-self:stretch}
+h3{font-size:20px}li p{font-size:14px;line-height:1.35;margin-top:3px}li>div:nth-child(2){padding:10px 0}
+.go{display:grid;gap:4px}.play{background:var(--ink);color:var(--sun);border:0;border-radius:12px;min-height:48px;padding:0 18px;font:19px var(--display)}
+.hear{background:none;border:0;min-height:44px;font-size:14px;font-weight:500;text-decoration:underline;text-underline-offset:3px}
+.marks{display:inline-flex;gap:2px;margin-top:5px}.marks i{width:17px;height:17px}.marks svg{width:100%;height:100%;display:block;fill:#d9d5e0}.marks .on svg{fill:#f0a400}
+footer{margin-top:32px;font-size:14px;max-width:70ch}
+#game{position:fixed;inset:0;background:#0b0b13;display:grid;place-items:center;z-index:5;user-select:none;-webkit-user-select:none}
+#phone{position:relative;height:100%;width:min(100%,62vh);min-width:min(100%,360px);overflow:hidden}
+#stage{width:100%;height:100%;display:block;touch-action:none}
+#safe{position:absolute;height:env(safe-area-inset-top,0px);width:0}
+#pauseBtn{position:absolute;top:calc(env(safe-area-inset-top,0px) + 4px);left:4px;width:46px;height:46px;border:0;background:none;padding:12px}
+#pauseBtn svg{width:100%;height:100%;fill:#fff;filter:drop-shadow(0 1px 2px #0008)}
+.over{position:absolute;inset:0;background:#0b0b13b8;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;overflow:auto}
+.over h2{margin:0;font-size:36px}.over .levels{width:100%;max-width:380px}
+#start{width:25%;min-width:104px;aspect-ratio:3/4;background:#0b0b13;color:#fff;border:3px solid #fff;border-radius:6px;font:24px var(--display)}
+#start:disabled{font-size:17px;border-color:#fff6}
+.plain{background:#fff;color:var(--ink);border:0;border-radius:12px;min-height:48px;padding:0 22px;font:18px var(--display)}
+.row{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;align-items:center}
+#dScore{font:64px/1 var(--display);color:var(--sun)}#done .marks i{width:34px;height:34px}#done .marks svg{fill:#5b5668}#done .marks .on svg{fill:var(--sun)}
+dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 20px;margin:0;width:100%;max-width:360px}dt{font-size:14px}dd{margin:0;font:24px var(--display)}
+.keys{font-size:14px}@media(hover:none){.keys{display:none}}
+@media(max-width:600px){header{grid-template-columns:minmax(0,1fr) 42%;min-height:360px}header>div{padding-right:16px}header p{font-size:16px}h1{font-size:46px}li{grid-template-columns:78px minmax(0,1fr) auto;gap:11px}li>svg{width:78px}.play{padding:0 14px}}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Tile Tunes</h1><p>Tap the black tiles on the beat. Hold the long blue ones. Tap anywhere else and you lose.</p><button type="button" class="big" id="quick">Play now</button></div>
+  <figure aria-hidden="true"><canvas id="show"></canvas></figure>
+</header>
+<main>
+  <section aria-label="Difficulty">
+    <h2>Difficulty</h2>
+    <div class="levels" id="mLevels" role="group" aria-label="Difficulty"></div>
+    <p id="levelNote" style="margin-top:12px"></p>
+    <details><summary>Fine-tune speed, tiles and timing</summary>
+    <div class="dials">
+      <label for="speed">Speed <output id="speedOut" for="speed"></output><input type="range" id="speed" min="0.6" max="1.8" step="0.01"></label>
+      <label for="tiles">Number of tiles <output id="tilesOut" for="tiles"></output><input type="range" id="tiles" min="0" max="3" step="1"></label>
+      <label for="offset">Timing offset <output id="offsetOut" for="offset"></output><input type="range" id="offset" min="-200" max="200" step="10"></label>
+      <label class="tick" for="safeMode"><input type="checkbox" id="safeMode"><span>Practice: mistakes never end the song</span></label>
+      <label class="tick" for="autoMode"><input type="checkbox" id="autoMode"><span>Always play the tune, even when I miss</span></label>
+    </div></details>
+  </section>
+  <section><h2>New songs</h2><ul id="original"></ul></section>
+  <section><h2>Classics</h2><ul id="classic"></ul></section>
+  <footer>New songs were composed for this game. Classics are public-domain tunes in new arrangements. All sound is generated in your browser. If tiles feel early or late, usually with Bluetooth earphones, adjust the timing offset.</footer>
+</main>
+<div id="game" hidden>
+  <div id="phone">
+    <canvas id="stage"></canvas><div id="safe"></div>
+    <div class="over" id="ready"><h2 id="rTitle"></h2><p id="rInfo"></p><div class="levels" id="rLevels" role="group" aria-label="Difficulty"></div><button type="button" id="start">Start</button><p class="keys">Keyboard: D F J K to tap, Space to pause</p><button type="button" class="plain quit">Back to songs</button></div>
+    <div class="over" id="pause" hidden><h2>Paused</h2><button type="button" class="big" id="resume">Keep playing</button><div class="row"><button type="button" class="plain" id="restart">Restart</button><button type="button" class="plain quit">Back to songs</button></div></div>
+    <div class="over" id="done" hidden><h2 id="dTitle"></h2><div id="dMarks"></div><div id="dScore"></div><p id="dBest"></p><dl id="dStats"></dl><div class="row"><button type="button" class="big" id="again">Play again</button><button type="button" class="plain quit">Back to songs</button></div></div>
+    <button type="button" id="pauseBtn" aria-label="Pause"><svg viewBox="0 0 20 20"><path d="M3 2h5v16H3zM12 2h5v16h-5z"/></svg></button>
+  </div>
+</div>
+<script src="songs.js"></script>
+<script src="chart.js"></script>
+<script src="synth.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

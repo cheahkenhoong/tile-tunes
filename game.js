@@ -1,0 +1,281 @@
+{
+const $ = id => document.getElementById(id), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const LEVELS = [
+  {name:'Easy', speed:.85, tiles:0}, {name:'Normal', speed:1, tiles:1},
+  {name:'Hard', speed:1.12, tiles:2}, {name:'Extreme', speed:1.25, tiles:3}];
+const TILE_WORDS = ['Few','Some','Many','Loads'], LIVES = [5, 4, 3, 2], LAPS = 4, LAP_UP = 1.08;
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- saved settings and records ---------- */
+const store = {get(k, d) { try { return JSON.parse(localStorage.getItem('tiletunes-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('tiletunes-' + k, JSON.stringify(v)); } catch {} }};
+const set = Object.assign({speed:1, tiles:1, safe:false, auto:false, offset:0}, store.get('settings', {}));
+let best = store.get('best', {});
+const levelOf = () => LEVELS.findIndex(l => l.speed === set.speed && l.tiles === set.tiles);
+const levelName = () => LEVELS[levelOf()]?.name ?? 'Custom';
+const bestKey = id => id + ':' + (levelOf() < 0 ? `c${set.speed}-${set.tiles}` : levelOf());
+
+/* ---------- looks ---------- */
+const PALS = [['#19b5fe','#0a4fd6'],['#ff9f1c','#e0245e'],['#ffd23f','#ee7b06'],['#ff5d6c','#a3123f'],['#2ee6a8','#0b5c8a'],['#ff86c8','#d0246b'],['#5ed3f3','#23479f']];
+const ART = {
+  sandal:'<rect width="100" height="100" fill="#35c4ee"/><circle cx="74" cy="26" r="13" fill="#ffe14d"/><path d="M0 60q25-8 50 0t50 0v40H0z" fill="#0b7fc4"/><path d="M0 76q30-14 100-2v26H0z" fill="#ffdf9e"/><g transform="rotate(-18 45 68)"><rect x="32" y="42" width="24" height="52" rx="12" fill="#ff4d6d"/><path d="M34 70q10-18 10-14t10 14" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/></g>',
+  glitter:'<rect width="100" height="100" fill="#d81e5b"/><path d="M50 40L-10 110h40zM50 40l20 70h45z" fill="#ff9f1c" opacity=".75"/><path d="M50 0v18" stroke="#fff" stroke-width="3"/><circle cx="50" cy="44" r="27" fill="#f4f1ff"/><path d="M25 34h50M23 46h54M27 58h46M50 17q-22 27 0 54M50 17q22 27 0 54M50 17v54" stroke="#7a6cf0" stroke-width="2.5" fill="none"/><path d="M34 30l8-5" stroke="#fff" stroke-width="5" stroke-linecap="round"/>',
+  toast:'<rect width="100" height="100" fill="#ffc93c"/><path d="M22 40q-8-20 14-22h28q22 2 14 22v38q0 6-6 6H28q-6 0-6-6z" fill="#a85a1c"/><path d="M29 40q-6-14 9-15h24q15 1 9 15v34q0 4-4 4H33q-4 0-4-4z" fill="#f6b45e"/><path d="M37 44l26-6 5 16q2 14-6 13-4 0-5 7-3 5-5-1-1-9-10-7z" fill="#fff2a8"/>',
+  knock:'<rect width="100" height="100" fill="#ff5d6c"/><rect x="24" y="12" width="52" height="88" fill="#7d1130"/><rect x="30" y="18" width="40" height="82" fill="#ffd23f"/><rect x="36" y="25" width="28" height="22" fill="#eda900"/><rect x="36" y="54" width="28" height="30" fill="#eda900"/><circle cx="64" cy="62" r="4" fill="#7d1130"/><path d="M8 26l9 7M5 42h11M92 26l-9 7M95 42H84" stroke="#fff" stroke-width="5" stroke-linecap="round"/>',
+  cowbell:'<rect width="100" height="100" fill="#0b2e4a"/><path d="M0 78h100M0 90h100M50 66L20 100M50 66l30 34M50 66v34" stroke="#2ee6a8" stroke-width="2"/><path d="M35 30h30l12 42H23z" fill="#2ee6a8"/><path d="M35 30h12l-6 42H23z" fill="#a5ffe1"/><path d="M40 30v-8q10-8 20 0v8" fill="none" stroke="#ff4fa3" stroke-width="6"/><circle cx="50" cy="78" r="7" fill="#ff4fa3"/>',
+  coffee:'<rect width="100" height="100" fill="#ff86c8"/><g fill="#fff"><rect x="0" y="72" width="100" height="28"/></g><g fill="#191218"><rect x="10" y="72" width="10" height="17"/><rect x="28" y="72" width="10" height="17"/><rect x="62" y="72" width="10" height="17"/><rect x="80" y="72" width="10" height="17"/></g><path d="M26 34h42v20q0 16-16 16H42q-16 0-16-16z" fill="#fff"/><path d="M68 40q14-2 12 9t-14 10" fill="none" stroke="#fff" stroke-width="6"/><ellipse cx="47" cy="35" rx="21" ry="5" fill="#5b2a18"/><path d="M38 26q-6-7 0-13M52 26q-6-7 0-13" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>',
+  lantern:'<rect width="100" height="100" fill="#23479f"/><circle cx="22" cy="20" r="9" fill="#ffeeb0"/><path d="M0 84q25-14 50-4t50-6v26H0z" fill="#142a66"/><path d="M58 0v20" stroke="#ffd98a" stroke-width="2"/><ellipse cx="58" cy="42" rx="22" ry="20" fill="#ff6b4a"/><ellipse cx="58" cy="42" rx="9" ry="20" fill="#ffb066"/><rect x="48" y="19" width="20" height="5" fill="#ffd98a"/><rect x="48" y="60" width="20" height="5" fill="#ffd98a"/><path d="M58 65v18" stroke="#ffd98a" stroke-width="3"/>',
+  jingle:'<rect width="100" height="100" fill="#d3203f"/><g fill="#fff" opacity=".85"><circle cx="14" cy="18" r="3"/><circle cx="86" cy="30" r="3"/><circle cx="20" cy="62" r="3"/><circle cx="82" cy="78" r="3"/></g><circle cx="50" cy="56" r="27" fill="#ffd23f"/><path d="M30 38a27 27 0 0 1 18-9" stroke="#fff6c9" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M50 60v22" stroke="#7a4a00" stroke-width="5"/><circle cx="50" cy="60" r="6" fill="#7a4a00"/><path d="M50 30L28 16l-2 18zM50 30l22-14 2 18z" fill="#1c8f55"/>',
+  elise:'<rect width="100" height="100" fill="#ffe6a3"/><path d="M50 50q4 26-4 50" stroke="#2f7a45" stroke-width="5" fill="none"/><path d="M50 78q20-14 26 0-14 8-26 0z" fill="#2f7a45"/><circle cx="50" cy="38" r="25" fill="#e0245e"/><path d="M33 36q16-18 34 0-4 20-18 20T33 36z" fill="#ff5d8a"/><path d="M42 38q8-10 16 0-2 10-8 10t-8-10z" fill="#a81245"/>',
+  joy:'<rect width="100" height="100" fill="#ff9ccf"/><path d="M50 78L-20 40v-60zM50 78L30-20h40zM50 78l70-38v-60z" fill="#ffc1e2"/><circle cx="50" cy="78" r="30" fill="#ffd23f"/><path d="M0 78h100v22H0z" fill="#d0246b"/><path d="M40 68v4M60 68v4" stroke="#7a2a00" stroke-width="5" stroke-linecap="round"/>',
+  king:'<rect width="100" height="100" fill="#123a5c"/><circle cx="76" cy="22" r="9" fill="#d9fff1"/><path d="M-4 100L36 26l40 74z" fill="#1f8f86"/><path d="M36 26l12 22-10-4-8 8-6-4z" fill="#eafff8"/><path d="M44 100l30-46 34 46z" fill="#0b5c6a"/><path d="M26 100V84q10-14 20 0v16z" fill="#06202f"/><circle cx="32" cy="88" r="2.5" fill="#ffd23f"/><circle cx="40" cy="88" r="2.5" fill="#ffd23f"/>',
+  turkish:'<rect width="100" height="100" fill="#1a7be0"/><path d="M18 40h64v34q-32 16-64 0z" fill="#e0245e"/><path d="M18 44l16 34M34 46l16 38M50 46L34 78M66 46L50 84M82 44L66 78M50 46l16 32" stroke="#ffe14d" stroke-width="3"/><ellipse cx="50" cy="40" rx="32" ry="10" fill="#fff"/><path d="M20 10l24 26M80 10L56 36" stroke="#7a4214" stroke-width="5" stroke-linecap="round"/><circle cx="44" cy="36" r="4" fill="#7a4214"/><circle cx="56" cy="36" r="4" fill="#7a4214"/>',
+  canon:'<rect width="100" height="100" fill="#ff9f1c"/><path d="M0 74q25-8 50 0t50 0v26H0z" fill="#c9421f"/><path d="M26 66q-2-18 22-14-14-10-10-26 6-14 18-6 6 6-2 10-8-4-8 4 2 12 18 14 18 4 18 18-10 12-30 12T26 66z" fill="#fff"/><path d="M57 25l13 3-12 4z" fill="#d81e5b"/><circle cx="51" cy="25" r="2" fill="#191218"/>',
+};
+const art = s => `<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${ART[s.id]}</svg>`;
+
+/* ---------- one play-through ---------- */
+class Run {
+  constructor(song, {bot = false, silent = false, speed = set.speed, tiles = set.tiles} = {}) {
+    Object.assign(this, {song, bot, silent, density: tiles, combo: 0, maxCombo: 0, score: 0, count: {Perfect:0, Great:0, Good:0, Miss:0}, stars: 0, crowns: 0, parts: [], flash: [0,0,0,0], pop: null, safeUntil: 0, hurt: 0});
+    this.step = 60 / (song.bpm * speed) / 4;
+    this.chart = Chart.build(song, tiles, this.step);
+    this.len = this.chart.len; this.lead = song.bar === 6 ? 12 : 16;
+    this.lives = this.maxLives = LIVES[tiles];
+    this.starts = [0]; for (let k = 0; k < LAPS; k++) this.starts.push(this.starts[k] + this.len * this.step / LAP_UP ** k);
+    this.tiles = [];
+    for (let k = 0; k < LAPS; k++) for (const t of this.chart.tiles) this.tiles.push({...t, s: t.s + k*this.len, state: 0, fill01: 0});
+    this.tiles.forEach(t => { t.at = this.timeOf(t.s); t.end = this.timeOf(t.s + t.hold); });
+    this.back = [];
+    for (let k = 0; k < LAPS; k++) { const o = k*this.len;
+      const evs = [...this.chart.ev.map(e => ({...e, s: e.s + o})), ...this.chart.ghosts.map(n => ({s: n.s + o, i: song.lead, m: n.m, d: n.d, v: .42, lead: 1}))].sort((a, b) => a.s - b.s);
+      for (const e of evs) this.back.push(e); }
+    this.look = [2.1, 1.7, 1.4, 1.15][tiles] / Math.sqrt(speed);      // seconds a tile takes to reach the line
+    this.first = 0; this.sched = 0; this.botI = 0; this.t = -this.lead * this.step; this.on = false;
+  }
+  lapOf(s) { return clamp(Math.floor(s / this.len), 0, LAPS - 1); }
+  timeOf(s) { if (s < 0) return s * this.step; const k = this.lapOf(s); return this.starts[k] + (s - k*this.len) * this.step / LAP_UP ** k; }
+  stepAt(t) { if (t < 0) return t / this.step; let k = 0; while (k < LAPS - 1 && t >= this.starts[k+1]) k++; return k*this.len + (t - this.starts[k]) * LAP_UP ** k / this.step; }
+  stepSec(s) { return this.step / LAP_UP ** this.lapOf(s); }
+
+  begin() {
+    const c = Synth.ctx; this.lat = Math.min(.3, c.outputLatency || c.baseLatency || 0);
+    this.auto = set.auto || this.lat > .08;                            // Bluetooth is too slow for notes on taps: play them on the beat
+    this.t0 = c.currentTime + .15 + this.lead * this.step; this.est = c.currentTime; this.last = performance.now(); this.on = true;
+    const beat = this.song.bar === 6 ? 6 : 4;
+    for (let s = -this.lead; s < 0; s += beat) Synth.play('r', 0, this.t0 + s*this.step, .1, .6);
+    this.timer = setInterval(() => this.feed(), 30); this.feed();
+  }
+  feed() {                                                             // schedule the backing a little ahead of time
+    if (!this.on) return; const until = Synth.ctx.currentTime + .25;
+    for (let e; (e = this.back[this.sched]) && this.t0 + this.timeOf(e.s) < until; this.sched++)
+      Synth.play(e.i, e.m, this.t0 + this.timeOf(e.s), e.d * this.stepSec(e.s), e.v, e.lead);
+    if (this.auto || this.bot) for (let n; (n = this.tiles[this.botI]) && this.t0 + n.at < until; this.botI++) this.sound(n, this.t0 + n.at);
+  }
+  sound(n, when) { return Synth.play(this.song.lead, n.m, when, Math.max(n.d * this.stepSec(n.s), .16), n.fill ? .5 : .85, 1); }
+  tick(dt) {
+    if (this.silent) this.t += dt;
+    else { const now = performance.now(), raw = Synth.ctx.currentTime;                // smooth the audio clock for steady scrolling
+      this.est += (now - this.last) / 1000; this.last = now; const off = raw - this.est;
+      this.est = Math.abs(off) > .06 ? raw : this.est + off * .08; this.t = this.est - this.t0 - this.lat - set.offset / 1000; }
+    const t = this.t; this.pos = this.stepAt(t);
+    for (let i = this.first; i < this.tiles.length; i++) { const n = this.tiles[i]; if (n.at > t + .02) break;
+      if (n.state === 0) { if (this.bot && t >= n.at) this.hit(n, 0); else if (t > n.at + .19) this.miss(n); }
+      if (n.state === 2) { n.fill01 = clamp((t - n.at) / (n.end - n.at), 0, 1); this.score += dt * 12; if (t >= n.end) { n.state = 3; this.score += 5; this.burst(n.l, n); } } }
+    while (this.first < this.tiles.length && this.tiles[this.first].end < t - 2) this.first++;
+    const lap = this.pos / this.len, stars = clamp(Math.floor(lap * 3), 0, 3), crowns = clamp(Math.floor(lap) - 1, 0, 3);
+    if (stars > this.stars) { this.stars = stars; this.say(stars === 3 ? 'Three stars! Faster!' : 'Star!', t); }
+    if (crowns > this.crowns) { this.crowns = crowns; this.say('Crown!', t); }
+    if (this.pos >= this.len * LAPS + 4) this.finish?.(true);
+  }
+  say(big, t) { this.shout = {text: big, t}; }
+  press(lane, inTile) {                                                 // inTile(n): finger is on the tile itself
+    this.flash[lane] = 1; const t = this.t;
+    for (let i = this.first; i < this.tiles.length; i++) { const n = this.tiles[i]; if (n.at > t + .5) break;
+      if (n.l !== lane || n.state) continue;
+      const off = t - n.at; if (off > -.2 || (off > -.4 && inTile(n))) { this.hit(n, off); return n; } break; }
+    if (t <= 0) return;                                                 // the count-in is free
+    /* not a wrong tap: finger on any tile, a tile about to arrive in this lane, or a bounce on one just played */
+    for (let i = this.first; i < this.tiles.length; i++) { const n = this.tiles[i]; if (n.at > t + this.look * 1.3) break;
+      if (n.l === lane && (inTile(n) || (n.state === 0 && n.at < t + .45) || n.state === 2 || (n.state > 2 && t - Math.max(n.when, n.end) < .25))) return; }
+    this.combo = 0; this.wrong = {lane, t}; this.pop = {word: 'Wrong', t}; if (!this.silent) Synth.thud();
+    if (!set.safe) { this.lost = 'Wrong tap'; this.finish?.(false); }
+  }
+  hit(n, off) {
+    const a = Math.abs(off), word = a < .07 ? 'Perfect' : a < .13 ? 'Great' : 'Good';
+    this.count[word]++; this.combo++; this.maxCombo = Math.max(this.maxCombo, this.combo);
+    this.score += {Perfect:3, Great:2, Good:1}[word] * (1 + Math.min(3, Math.floor(this.combo / 25)));
+    this.pop = {word, t: this.t}; n.state = n.hold ? 2 : 3; n.when = this.t; this.flash[n.l] = 1; this.burst(n.l, n);
+    if (!this.silent && !this.auto && !this.bot) n.voice = this.sound(n, this.t0 + n.at);
+  }
+  release(n) { if (n.state !== 2) return; if (this.t < n.end - .2) { n.state = 4; n.voice?.stop(0); this.combo = 0; } else { n.state = 3; this.score += 5; } }
+  miss(n) {
+    n.state = 5; n.when = this.t; this.combo = 0; this.count.Miss++; this.pop = {word: 'Miss', t: this.t};
+    if (this.t < this.safeUntil) return; this.safeUntil = this.t + 1; this.hurt = 1; if (!this.silent) Synth.thud();
+    if (!set.safe && !this.bot && --this.lives <= 0) this.finish?.(false);
+  }
+  burst(l) { if (calm) return; for (let i = 0; i < 9; i++) this.parts.push({l: l + .5 + (Math.random()-.5)*.6, y: 0, vx: (Math.random()-.5)*1.6, vy: -.2 - Math.random()*.7, a: 1, r: 2 + Math.random()*5}); if (this.parts.length > 140) this.parts.splice(0, 40); }
+  end() { this.on = false; clearInterval(this.timer); Synth.hush(); }
+}
+
+/* ---------- drawing ---------- */
+const backs = {};
+function backdrop(k, W, H) {
+  const id = `${k}|${W}|${H}`; if (backs[id]) return backs[id];
+  if (Object.keys(backs).length > 12) for (const b in backs) delete backs[b];
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), [a, b] = PALS[k % PALS.length];
+  const f = g.createLinearGradient(0, 0, W*.3, H); f.addColorStop(0, a); f.addColorStop(1, b); g.fillStyle = f; g.fillRect(0, 0, W, H);
+  let s = 11 + k*7; const R = () => (s = (s*16807) % 2147483647) / 2147483647; R(); R();
+  for (let i = 0; i < 13; i++) { const x = R()*W, y = R()*H, r = (.2 + R()*.4) * H*.6, q = R()*6.3; g.beginPath();
+    for (let j = 0; j < 3; j++) g.lineTo(x + Math.cos(q + j*2.1 + R()*.6)*r, y + Math.sin(q + j*2.1 + R()*.6)*r);
+    g.fillStyle = i % 3 ? `rgba(255,255,255,${.04 + R()*.08})` : 'rgba(0,0,30,.07)'; g.fill(); }
+  g.fillStyle = 'rgba(255,255,255,.7)'; for (let i = 0; i < 26; i++) { g.beginPath(); g.arc(R()*W, R()*H, 1 + R()*W*.005, 0, 7); g.fill(); }
+  return backs[id] = c;
+}
+const starPath = (g, x, y, r) => { g.beginPath(); for (let i = 0; i < 10; i++) { const q = -Math.PI/2 + i*Math.PI/5, k = i % 2 ? r*.46 : r; g.lineTo(x + Math.cos(q)*k, y + Math.sin(q)*k); } g.closePath(); };
+const crownPath = (g, x, y, r) => { g.beginPath(); [[-1,.75],[-1,-.45],[-.45,.1],[0,-.85],[.45,.1],[1,-.45],[1,.75]].forEach(([a, b]) => g.lineTo(x + a*r, y + b*r)); g.closePath(); };
+const heart = (g, x, y, r) => { g.beginPath(); g.moveTo(x, y + r*.9); g.bezierCurveTo(x - r*1.7, y - r*.2, x - r*.7, y - r*1.3, x, y - r*.35); g.bezierCurveTo(x + r*.7, y - r*1.3, x + r*1.7, y - r*.2, x, y + r*.9); };
+const LINE = .8;
+const geom = (run, H) => { const px = H*LINE / run.look * run.step; return {px, th: clamp(px * run.chart.gap, H*.115, H*.2)}; };
+const tileY = (run, n, H, g) => { const bottom = H*LINE + g.th*.4 + (run.pos - n.s) * g.px; return [bottom - g.th - n.hold*g.px, bottom]; };
+
+function paint(g, W, H, run, dt, hud, top = 0) {
+  const lap = run.lapOf(Math.max(0, run.pos)), lw = W/4, k = geom(run, H), line = H*LINE, u = Math.min(W, H*.62) / 400;
+  g.drawImage(backdrop(run.song.pal + lap, W, H), 0, 0);
+  for (let l = 0; l < 4; l++) { if (run.flash[l] > .02) { g.fillStyle = `rgba(255,255,255,${run.flash[l]*.3})`; g.fillRect(l*lw, 0, lw, H); run.flash[l] *= Math.exp(-dt*9); } }
+  if (run.wrong && run.t - run.wrong.t < .4) { g.fillStyle = 'rgba(232,23,63,.8)'; g.fillRect(run.wrong.lane*lw, 0, lw, H); }
+  g.fillStyle = 'rgba(255,255,255,.5)'; for (let l = 1; l < 4; l++) g.fillRect(l*lw - 1*u, 0, 2*u, H);
+  g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(0, line - 1.5*u, W, 3*u);
+
+  for (let i = run.first; i < run.tiles.length; i++) {
+    const n = run.tiles[i], [y0, y1] = tileY(run, n, H, k); if (y1 < 0) break; if (y0 > H) continue;
+    const x = n.l*lw, h = y1 - y0;
+    if (n.state === 0 || n.state === 5) {
+      if (n.hold) { const f = g.createLinearGradient(0, y0, 0, y1); f.addColorStop(0, '#2aa8ff'); f.addColorStop(.75, '#0b2a63'); f.addColorStop(1, '#0a0a12'); g.fillStyle = f; } else g.fillStyle = '#0b0b13';
+      if (n.state === 5) g.fillStyle = '#e8173f';
+      g.fillRect(x + u, y0, lw - 2*u, h - 2*u);
+      g.fillStyle = 'rgba(255,255,255,.22)'; g.fillRect(x + u, y0, lw - 2*u, 3*u);
+      if (n.hold) { g.fillStyle = 'rgba(255,255,255,.8)'; g.fillRect(x + lw/2 - 1.5*u, y0 + 14*u, 3*u, h - k.th*.6 - 14*u); g.beginPath(); g.arc(x + lw/2, y1 - k.th*.5, lw*.13, 0, 7); g.fill(); }
+    } else if (n.hold && n.state !== 5) {                                // held: a bright dome rises up the tile
+      g.fillStyle = n.state === 4 ? 'rgba(10,10,25,.35)' : 'rgba(10,30,90,.55)'; g.fillRect(x + u, y0, lw - 2*u, h);
+      const top = Math.max(y0 + lw*.3, y1 - k.th - n.fill01*(h - k.th)); g.fillStyle = n.state === 4 ? 'rgba(255,255,255,.25)' : 'rgba(150,235,255,.9)';
+      g.beginPath(); g.moveTo(x + u, y1); g.lineTo(x + u, top); g.ellipse(x + lw/2, top, lw/2 - u, Math.min(lw*.3, top - y0 + 1), 0, Math.PI, 0); g.lineTo(x + lw - u, y1); g.fill();
+    } else { const a = clamp(1 - (run.t - n.when)*3.2, 0, 1); if (a) { g.fillStyle = `rgba(255,255,255,${a*.75})`; const s = (1-a)*lw*.12; g.fillRect(x + s, y0 + s, lw - 2*s, h - 2*s); } }
+  }
+  for (const p of run.parts) { p.l += p.vx*dt; p.y += p.vy*dt; p.vy += 1.5*dt; p.a -= dt*2; if (p.a > 0) { g.fillStyle = `rgba(255,255,255,${p.a})`; g.beginPath(); g.arc(p.l*lw, line + p.y*H*.4, p.r*u, 0, 7); g.fill(); } }
+  run.parts = run.parts.filter(p => p.a > 0);
+  if (run.hurt > .02) { g.fillStyle = `rgba(232,23,63,${run.hurt*.45})`; g.fillRect(0, 0, W, H); run.hurt *= Math.exp(-dt*5); }
+  if (!hud) return;
+
+  /* progress: three stars for the first round, then a crown for each faster round */
+  const y = top + 26*u, x0 = 62*u, x1 = W - 62*u, prog = clamp(run.pos / run.len, 0, LAPS);
+  const f = prog <= 1 ? prog*.5 : .5 + (prog - 1)/6;
+  g.fillStyle = 'rgba(0,0,30,.3)'; g.fillRect(x0, y - 3*u, x1 - x0, 6*u); g.fillStyle = '#ffe14d'; g.fillRect(x0, y - 3*u, (x1 - x0)*f, 6*u);
+  for (let i = 1; i < 7; i++) { const on = i <= 3 ? run.stars >= i : run.crowns >= i - 3, x = x0 + (x1 - x0)*i/6; (i <= 3 ? starPath : crownPath)(g, x, y, (i <= 3 ? 12 : 9)*u);
+    g.fillStyle = on ? '#ffe14d' : '#dfe6f5'; g.strokeStyle = 'rgba(0,0,40,.55)'; g.lineWidth = 2.5*u; g.stroke(); g.fill(); }
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+  const text = (s, x, y, size, fill = '#fff') => { g.font = `${size}px "Lilita One", "Arial Black", sans-serif`; g.lineWidth = size*.16; g.strokeStyle = 'rgba(8,10,40,.75)'; g.strokeText(s, x, y); g.fillStyle = fill; g.fillText(s, x, y); };
+  text(Math.floor(run.score), W/2, top + 82*u, 50*u);
+  if (run.bot) text('Demo', W/2, top + 122*u, 20*u, '#ffe14d');
+  else if (!set.safe) for (let i = 0; i < run.maxLives; i++) { heart(g, W/2 + (i - (run.maxLives-1)/2)*24*u, top + 122*u, 9*u); g.fillStyle = i < run.lives ? '#ff3d6e' : 'rgba(0,0,30,.35)'; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1.5*u; g.stroke(); }
+  if (run.pop && run.t - run.pop.t < .5) { const a = run.t - run.pop.t, s = calm ? 1 : 1 + .3*Math.exp(-a*18); g.globalAlpha = clamp((.5 - a)*5, 0, 1);
+    text(run.pop.word, W/2, top + 172*u, 36*u*s, {Perfect:'#ffe14d', Great:'#7dffce', Good:'#fff', Miss:'#ff8fa6', Wrong:'#fff'}[run.pop.word]); if (run.combo > 4) text('×' + run.combo, W/2, top + 206*u, 24*u); g.globalAlpha = 1; }
+  if (run.shout && run.t - run.shout.t < 1.6) text(run.shout.text, W/2, H*.42, 34*u, '#ffe14d');
+  if (run.t < 0 && run.on) { const n = Math.ceil(-run.pos / (run.song.bar === 6 ? 6 : 4)); if (n > 0) text(n, W/2, H*.45, 110*u); }
+}
+
+/* ---------- canvases ---------- */
+function fit(c) { const d = Math.min(devicePixelRatio || 1, 2), r = c.getBoundingClientRect(), w = Math.round(r.width*d), h = Math.round(r.height*d); if (w && (c.width !== w || c.height !== h)) { c.width = w; c.height = h; } return c.getContext('2d', {alpha: false}); }
+const stage = $('stage'), show = $('show'); let run = null, demo = null, paused = false, last = 0, safeTop = 0;
+const newDemo = () => { demo = new Run(SONGS[0], {bot: true, silent: true, speed: 1, tiles: 2}); demo.t = 5; };
+newDemo();
+function frame(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  if (run) { const g = fit(stage); if (run.on && !paused) run.tick(dt); if (run) paint(g, stage.width, stage.height, run, paused ? 0 : dt, $('done').hidden, safeTop); }
+  else if (!calm || !demo.shown) { const g = fit(show); demo.tick(calm ? .01 : dt); paint(g, show.width, show.height, demo, dt, false); demo.shown = 1; if (demo.pos > demo.len) newDemo(); }
+  requestAnimationFrame(frame);
+}
+
+/* ---------- starting, pausing, finishing ---------- */
+const panel = (id) => ['ready','pause','done'].forEach(p => $(p).hidden = p !== id);
+let song = null, bot = false, token = 0;
+function open(s, asDemo = false) {
+  song = s; bot = asDemo; $('game').hidden = false; document.documentElement.classList.add('playing'); safeTop = (parseFloat(getComputedStyle($('safe')).height) || 0) * Math.min(devicePixelRatio || 1, 2); prepare();
+}
+async function prepare() {
+  const my = ++token; run?.end(); paused = false; Synth.init(); Synth.ctx.resume();
+  run = new Run(song, {bot}); run.finish = finish; run.pos = run.stepAt(run.t);
+  $('rTitle').textContent = song.title; $('rInfo').textContent = info(run); $('start').disabled = true; levels($('rLevels')); panel('ready');
+  $('rLevels').hidden = bot;
+  const list = [['r',0],['k',0],['s',0], ...run.back.map(e => [e.i, e.m]), ...run.chart.tiles.map(n => [song.lead, n.m])];
+  await Synth.load(list, p => { if (my === token) $('start').textContent = p < 1 ? `Tuning ${Math.round(p*100)}%` : 'Start'; });
+  if (my === token) { $('start').disabled = false; $('start').textContent = bot ? 'Listen' : 'Start'; $('start').focus({preventScroll: true}); }
+}
+const info = r => `${levelName()} · ${r.chart.tiles.length} tiles a round, about ${r.chart.nps.toFixed(1)} a second`;
+$('start').onclick = async () => { panel(); await Synth.ctx.resume(); run.begin(); };
+function pause() { if (!run?.on || paused) return; paused = true; Synth.ctx.suspend(); letGo(); panel('pause'); $('resume').focus(); }
+$('resume').onclick = async () => { panel(); await Synth.ctx.resume(); run.last = performance.now(); paused = false; };
+const again = () => { Synth.ctx.resume(); prepare(); };
+$('restart').onclick = $('again').onclick = again;
+function quit() { token++; run?.end(); Synth.ctx?.resume(); run = null; paused = false; $('game').hidden = true; document.documentElement.classList.remove('playing'); list(); }
+document.querySelectorAll('.quit').forEach(b => b.onclick = quit);
+$('pauseBtn').onclick = () => run?.on ? pause() : quit();
+document.addEventListener('visibilitychange', () => document.hidden && pause());
+
+function finish(won) {
+  const r = run; r.end(); letGo(); const c = r.count, total = c.Perfect + c.Great + c.Good + c.Miss, score = Math.floor(r.score), key = bestKey(song.id), old = best[key];
+  const record = !r.bot && !set.safe && score > (old?.score || 0);
+  if (record) best[key] = {score, stars: Math.max(r.stars, old?.stars || 0), crowns: Math.max(r.crowns, old?.crowns || 0)};
+  else if (!r.bot && !set.safe && old) best[key] = {...old, stars: Math.max(r.stars, old.stars), crowns: Math.max(r.crowns, old.crowns)};
+  store.set('best', best);
+  $('dTitle').textContent = won ? 'All rounds cleared' : r.lost ? r.lost : r.stars === 3 ? 'Song finished' : r.stars ? 'So close' : 'Out of hearts';
+  $('dMarks').innerHTML = marks(r.stars, r.crowns); $('dScore').textContent = score.toLocaleString();
+  $('dBest').textContent = r.bot ? 'That was the demo. Your turn.' : set.safe ? 'Practice mode: scores are not saved' : record ? 'New best score' : `Best ${(old?.score || 0).toLocaleString()}`;
+  $('dStats').innerHTML = [['Perfect', c.Perfect], ['Great', c.Great], ['Good', c.Good], ['Missed', c.Miss], ['Best streak', r.maxCombo], ['Tiles hit', total ? Math.round((total - c.Miss)/total*100) + '%' : '–']].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+  bot = false; setTimeout(() => { if (run === r) { panel('done'); $('again').focus({preventScroll: true}); } }, won ? 600 : 700);
+}
+
+/* ---------- touch and keys ---------- */
+const fingers = new Map();
+const letGo = () => { fingers.forEach(n => n && run?.release(n)); fingers.clear(); };
+stage.addEventListener('pointerdown', e => {
+  e.preventDefault(); if (!run?.on || paused || run.bot) return;
+  const r = stage.getBoundingClientRect(), lane = clamp(Math.floor((e.clientX - r.left) / r.width * 4), 0, 3), y = e.clientY - r.top, k = geom(run, r.height);
+  fingers.set(e.pointerId, run.press(lane, n => { const [a, b] = tileY(run, n, r.height, k); return y > a - 10 && y < b + 10; }));
+});
+const up = id => { const n = fingers.get(id); fingers.delete(id); if (n) run?.release(n); };
+['pointerup','pointercancel'].forEach(t => addEventListener(t, e => up(e.pointerId)));
+stage.addEventListener('contextmenu', e => e.preventDefault());
+stage.addEventListener('touchstart', e => e.preventDefault(), {passive: false});
+const KEYS = {KeyD:0, KeyF:1, KeyJ:2, KeyK:3, Digit1:0, Digit2:1, Digit3:2, Digit4:3};
+addEventListener('keydown', e => { if (!run) return;
+  if (e.code === 'Escape' || (e.code === 'Space' && run.on && !paused)) { e.preventDefault(); return paused ? $('resume').click() : run.on ? pause() : quit(); }
+  if (e.code in KEYS && !e.repeat && run.on && !paused && !run.bot) fingers.set(e.code, run.press(KEYS[e.code], () => false)); });
+addEventListener('keyup', e => up(e.code));
+
+/* ---------- menu ---------- */
+const STAR = '<svg viewBox="-13 -13 26 26"><path d="M0-12 3.4-4.2 11.8-3.6 5.4 1.9 7.4 10 0 5.6-7.4 10-5.4 1.9-11.8-3.6-3.4-4.2z"/></svg>', CROWN = '<svg viewBox="-13 -13 26 26"><path d="M-11 8V-5L-5 1 0-10 5 1 11-5V8z"/></svg>';
+const marks = (s, c) => `<span class="marks" role="img" aria-label="${s} of 3 stars, ${c} of 3 crowns">${[1,2,3].map(i => `<i class="${s >= i ? 'on' : ''}">${STAR}</i>`).join('')}${[1,2,3].map(i => `<i class="${c >= i ? 'on' : ''}">${CROWN}</i>`).join('')}</span>`;
+function levels(el) {
+  el.innerHTML = LEVELS.map((l, i) => `<button type="button" data-i="${i}" aria-pressed="${i === levelOf()}">${l.name}</button>`).join('');
+  el.onclick = e => { const i = e.target.dataset.i; if (i == null) return; Object.assign(set, {speed: LEVELS[i].speed, tiles: LEVELS[i].tiles}); save(); if (run) prepare(); el.querySelector(`[data-i="${i}"]`)?.focus(); };
+}
+function save() { store.set('settings', set); sync(); }
+function sync() {
+  levels($('mLevels')); $('speed').value = set.speed; $('tiles').value = set.tiles; $('offset').value = set.offset; $('safeMode').checked = set.safe; $('autoMode').checked = set.auto;
+  $('speedOut').textContent = set.speed.toFixed(2) + '×'; $('tilesOut').textContent = TILE_WORDS[set.tiles]; $('offsetOut').textContent = (set.offset > 0 ? '+' : '') + set.offset + ' ms';
+  $('levelNote').textContent = `${levelName()}: ${set.safe ? 'unlimited hearts' : LIVES[set.tiles] + ' hearts. Tapping outside the tiles ends the song'}`; list();
+}
+$('speed').oninput = e => { set.speed = +e.target.value; save(); };
+$('tiles').oninput = e => { set.tiles = +e.target.value; save(); };
+$('offset').oninput = e => { set.offset = +e.target.value; save(); };
+$('safeMode').onchange = e => { set.safe = e.target.checked; save(); };
+$('autoMode').onchange = e => { set.auto = e.target.checked; save(); };
+function list() {
+  for (const kind of ['original','classic']) $(kind).innerHTML = SONGS.filter(s => s.kind === kind).map(s => { const b = best[bestKey(s.id)], st = 60/(s.bpm*set.speed)/4, c = Chart.build(s, set.tiles, st);
+    return `<li>${art(s)}<div><h3>${s.title}</h3><p>${s.tag}${s.by ? `<br>${s.by}` : ''}</p><p class="rate"><b>${c.nps.toFixed(1)}</b> tiles a second</p>${marks(b?.stars || 0, b?.crowns || 0)}</div><div class="go"><button type="button" class="play" data-id="${s.id}">Play</button><button type="button" class="hear" data-id="${s.id}" data-demo="1" aria-label="Listen to ${s.title}">Listen</button></div></li>`; }).join('');
+}
+document.querySelector('main').addEventListener('click', e => { const b = e.target.closest('[data-id]'); if (b) open(SONGS.find(s => s.id === b.dataset.id), !!b.dataset.demo); });
+$('quick').onclick = () => open(SONGS[0]);
+sync(); requestAnimationFrame(frame);
+window.TT = {get run() { return run; }, open, SONGS, geom, tileY};
+}
